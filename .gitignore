@@ -1,0 +1,3 @@
+# repo public: บันทึกภายในอยู่ในเครื่องเท่านั้น
+.scratch/
+.claude/settings.local.json

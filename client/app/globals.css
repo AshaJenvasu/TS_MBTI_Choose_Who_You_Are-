@@ -1,0 +1,494 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+
+/* Theme C "house-sorting card" (DESIGN.md). This file is the only place a colour value is written. */
+@plugin "daisyui/theme" {
+  name: "hall";
+  default: true;
+  color-scheme: dark;
+  --color-base-100: #1d1533;
+  --color-base-200: #2a1f47;
+  --color-base-300: #3a2d5e;
+  --color-base-content: #fbf0d4;
+  --color-primary: #ffc83d;
+  --color-primary-content: #17100c;
+  --color-error: #ff9c8f;
+  --color-error-content: #17100c;
+  --color-success: #8fd6a8;
+  --color-success-content: #17100c;
+  --color-warning: #f0b566;
+  --color-warning-content: #17100c;
+  --radius-field: 999px;
+  --radius-box: 16px;
+  --radius-selector: 8px;
+  --size-field: 0.25rem;
+  --size-selector: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --color-card: #fbf0d4;
+  --color-ink: #17100c;
+  --color-muted: #cfc2e4;
+  --color-line: #54447c;
+  --color-control: #9a86c4;
+
+  --radius-arch: 999px 999px 16px 16px;
+  --shadow-glow: 0 0 50px color-mix(in srgb, var(--color-primary) 55%, transparent);
+
+  --font-sans: var(--font-plex), "IBM Plex Sans Thai Looped", sans-serif;
+  --font-heading: var(--font-trirong), "Trirong", serif;
+
+  --text-type: 4.375rem;
+  --text-type--line-height: 1.1;
+  --text-display: 2.5rem;
+  --text-display--line-height: 1.3;
+  --text-h1: 1.75rem;
+  --text-h1--line-height: 1.45;
+  --text-h2: 1.375rem;
+  --text-h2--line-height: 1.6;
+  --text-body: 1rem;
+  --text-body--line-height: 1.8;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.7;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-base-100);
+  color: var(--color-base-content);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.8;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+:where([data-house]) {
+  --color-burst: var(--color-primary);
+  --color-house-page: color-mix(in srgb, var(--color-house) 28%, var(--color-base-100));
+  background-color: var(--color-house-page);
+}
+[data-house="Foxwit"] {
+  --color-house: #ddb2f2;
+}
+[data-house="Moonmoth"] {
+  --color-house: #6fcb96;
+}
+[data-house="Wolfward"] {
+  --color-house: #6a9ff0;
+}
+[data-house="Swiftwing"] {
+  --color-house: #f2d06b;
+  --color-burst: var(--color-base-content);
+}
+
+@keyframes reveal-burst {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes reveal-tremble {
+  0%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  15% {
+    transform: rotate(-1deg) scale(1.005);
+  }
+  30% {
+    transform: rotate(1.2deg) scale(1.01);
+  }
+  45% {
+    transform: rotate(-1.6deg) scale(1.015);
+  }
+  60% {
+    transform: rotate(2deg) scale(1.02);
+  }
+  75% {
+    transform: rotate(-2.4deg) scale(1.03);
+  }
+  90% {
+    transform: rotate(2.8deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0) scale(1.05);
+  }
+}
+
+/* F1-3b build-up: the circle is drawn (pathLength 1) while the light in the middle grows. */
+@keyframes reveal-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes reveal-charge {
+  from {
+    opacity: 0.3;
+    transform: scale(0.05);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+}
+
+/* Light safety: one soft peak, played once (rules.test.ts). */
+@keyframes reveal-flash {
+  from {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* F1-3c: the house colour spreads out from the centre; 75% reaches the corners. */
+@keyframes reveal-splash {
+  from {
+    clip-path: circle(0% at 50% 50%);
+  }
+  to {
+    clip-path: circle(75% at 50% 50%);
+  }
+}
+
+/* F1-3c: the ring of house colour that passes over the card as the page takes the colour. */
+@keyframes reveal-wave {
+  from {
+    opacity: 0.6;
+    transform: scale(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/* F1-3c: a letter of the type name is stamped down, a little too big, then settles. */
+@keyframes reveal-stamp {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4em) scale(1.6);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0.03em) scale(1.1);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* F1-3c: the magic circle turns slowly over the picture and fades out. */
+@keyframes reveal-spin {
+  from {
+    opacity: 0.9;
+    transform: rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(70deg);
+  }
+}
+
+@keyframes reveal-sparkle {
+  from,
+  to {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes quiz-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* F1-4, the intro door. Every door-* animation of the show runs for the whole --door-ms, so the
+   beats are shares of 3.4s: charge to 37%, the seal breaks, the doors open 42-66%, the zoom into
+   the hall 60-86%, the dark hall from 82%. */
+@keyframes door-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes door-float {
+  50% {
+    opacity: 0.15;
+    transform: translateY(-0.875rem);
+  }
+}
+
+@keyframes door-node {
+  from {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+
+/* A growing shiver, a gasp as the seal breaks, then through the doorway. */
+@keyframes door-world {
+  0% {
+    transform: none;
+  }
+  9% {
+    transform: translate(1px, 0);
+  }
+  17% {
+    transform: translate(-2px, 1px) scale(1.01);
+  }
+  23% {
+    transform: translate(3px, -1px) scale(1.015);
+  }
+  29% {
+    transform: translate(-4px, 2px) scale(1.03);
+  }
+  34% {
+    transform: translate(4px, -2px) scale(1.02);
+  }
+  37% {
+    transform: scale(0.95);
+  }
+  42% {
+    transform: scale(1.1);
+  }
+  48% {
+    transform: scale(1.02);
+  }
+  60% {
+    transform: scale(1.08);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  86% {
+    transform: scale(5.5);
+  }
+  100% {
+    transform: scale(6.5);
+  }
+}
+
+@keyframes door-seal {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  34% {
+    transform: rotate(200deg) scale(1.05);
+  }
+  38% {
+    opacity: 1;
+    transform: rotate(230deg) scale(0.86);
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: rotate(300deg) scale(2.2);
+  }
+}
+
+@keyframes door-leaf {
+  0%,
+  42% {
+    transform: perspective(56rem) rotateY(0deg);
+  }
+  66%,
+  100% {
+    transform: perspective(56rem) rotateY(-105deg);
+  }
+}
+
+@keyframes door-core {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  34% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.8);
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+/* Twice: a first breath of power, then all of it. */
+@keyframes door-gather {
+  0% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  8% {
+    opacity: 0.9;
+  }
+  18% {
+    opacity: 0.3;
+    transform: scale(0.5);
+  }
+  20% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  24% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes door-ring {
+  0%,
+  37% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  39% {
+    opacity: 1;
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(5);
+  }
+}
+
+@keyframes door-shard {
+  0%,
+  37% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(0);
+  }
+  39% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(var(--reach)) rotate(var(--spin));
+  }
+}
+
+@keyframes door-rays {
+  0%,
+  36% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  45% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: rotate(40deg);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: rotate(46deg);
+  }
+}
+
+@keyframes door-rush {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  68% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+    transform: scale(2);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+/* Light safety: one soft peak, played once (rules.test.ts). */
+@keyframes door-flash {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  84% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The reader walks on through the arches: they come closer and are gone when the show ends. */
+@keyframes door-arches {
+  0%,
+  84% {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes door-hall {
+  0%,
+  82% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,491 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { guestTokenKey } from "@/features/assessment/hooks/guest-token-storage";
+import { REVEAL_TIMING } from "@/features/assessment/hooks/reveal-phase";
+import { issueRevealTicket, takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
+import { ResultScreen } from "./result-screen";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const FULL = REVEAL_TIMING.full;
+const REVEALING_MS = FULL.flashMs + FULL.turnMs;
+
+const RESULT_ID = "7b1f3c0e-5d0a-4c53-9a39-0a3c2b8d1e11";
+const PICTURE = "/characters/intj.webp";
+
+const result = {
+  mbtiType: "INTJ",
+  character: {
+    name: "INTJ",
+    imageUrl: PICTURE,
+    tagline: "คนที่วางแผนไว้ล่วงหน้าสามก้าวเสมอ",
+    body: "เงียบๆ แต่หัวไม่เคยหยุดคิด",
+  },
+  house: "Foxwit",
+  goldenPair: "ENTP",
+  compatibleTypes: ["ENFP"],
+  challengingTypes: ["ESFP"],
+  breakdown: { ei: 30, sn: 40, tf: 80, jp: 70 },
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const stubResult = () => vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(result))));
+
+function stubLateResult() {
+  let deliver = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>((resolve) => (deliver = () => resolve(json(result))))),
+  );
+  return () => deliver();
+}
+
+function renderScreen(strict = false) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tree = (
+    <QueryClientProvider client={client}>
+      <ResultScreen resultId={RESULT_ID} />
+    </QueryClientProvider>
+  );
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+const flipButton = () => screen.queryByRole("button", { name: "แตะเพื่อพลิกไพ่" });
+const typeHeading = () => screen.queryByRole("heading", { level: 1 });
+const phase = (container: HTMLElement) =>
+  container.querySelector("[data-reveal]")?.getAttribute("data-reveal");
+const house = (container: HTMLElement) =>
+  container.querySelector("[data-house]")?.getAttribute("data-house") ?? null;
+const picture = (container: HTMLElement) =>
+  container.querySelector(`img[src="${PICTURE}"]`) as HTMLImageElement;
+
+function reduceMotion() {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({ matches: query.includes("reduce"), media: query }),
+  });
+}
+
+async function readyCard(strict = false) {
+  stubResult();
+  const view = renderScreen(strict);
+  await advance(0);
+  fireEvent.load(picture(view.container));
+  await advance(FULL.minWaitMs);
+  return view;
+}
+
+/** The tap, then the whole build-up: the card starts to turn. */
+async function flip() {
+  fireEvent.click(flipButton() as HTMLElement);
+  await advance(FULL.buildUpMs);
+}
+
+const buildUp = () => screen.queryByTestId("build-up");
+const flash = () => screen.queryByTestId("flash");
+const card = (container: HTMLElement) => container.querySelector("[data-reveal]") as HTMLElement;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  localStorage.setItem(guestTokenKey(RESULT_ID), "0c2a2b74-6bd6-4c0e-a4a2-6f2e4d3b9d10");
+  issueRevealTicket(RESULT_ID);
+});
+afterEach(() => {
+  cleanup();
+  takeRevealTicket(RESULT_ID);
+  delete (window as { matchMedia?: unknown }).matchMedia;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("F1-3 AC12: the card lies face down until it is ready", () => {
+  it("shows nothing of the result before the flip: no type, no house colour, no axes", async () => {
+    const { container } = await readyCard();
+    expect(flipButton()).toBeTruthy();
+    expect(typeHeading()).toBeNull();
+    expect(screen.queryByRole("img", { name: /ตัวละคร|รูปสำรอง/ })).toBeNull();
+    expect(house(container)).toBeNull();
+    expect(screen.queryByText("E 30%")).toBeNull();
+    expect(screen.queryByText("คู่ทอง")).toBeNull();
+  });
+
+  it("stays face down for the minimum wait even when the result and picture come at once", async () => {
+    stubResult();
+    const { container } = renderScreen();
+    await advance(0);
+    fireEvent.load(picture(container));
+    await advance(FULL.minWaitMs - 1);
+    expect(flipButton()).toBeNull();
+    await advance(1);
+    expect(flipButton()).toBeTruthy();
+  });
+
+  it("waits for the picture, then gives the focus to the card", async () => {
+    stubResult();
+    const { container } = renderScreen();
+    await advance(FULL.minWaitMs + 500);
+    expect(flipButton()).toBeNull();
+    fireEvent.load(picture(container));
+    await advance(0);
+    expect(document.activeElement).toBe(flipButton());
+  });
+
+  it("gives up on the picture 3s after the result came, and turns with the stand-in", async () => {
+    const deliver = stubLateResult();
+    const { container } = renderScreen();
+    await advance(1000);
+    deliver();
+    await advance(2999);
+    expect(flipButton()).toBeNull();
+    await advance(1);
+    await flip();
+    expect(typeHeading()?.textContent).toBe("INTJ");
+    expect(screen.getByRole("img", { name: /รูปสำรอง/ })).toBeTruthy();
+    expect(phase(container)).toBe("revealing");
+  });
+
+  it("works the same under StrictMode (effects run twice)", async () => {
+    await readyCard(true);
+    expect(flipButton()).toBeTruthy();
+    await flip();
+    expect(typeHeading()?.textContent).toBe("INTJ");
+  });
+});
+
+describe("F1-3 AC12/AC13: the flip", () => {
+  it("one tap turns the card, splashes the house colour and moves the focus to the card", async () => {
+    const { container } = await readyCard();
+    await flip();
+    expect(phase(container)).toBe("revealing");
+    expect(typeHeading()?.textContent).toBe("INTJ");
+    expect(house(container)).toBe("Foxwit");
+    expect(typeHeading()?.closest("[tabindex='-1']")).toBe(document.activeElement);
+    expect(screen.getByText("E 30%")).toBeTruthy();
+  });
+
+  it("flashes and turns, then celebrates with sparkles, then is done", async () => {
+    const { container } = await readyCard();
+    await flip();
+    await advance(REVEALING_MS - 1);
+    expect(phase(container)).toBe("revealing");
+    await advance(1);
+    expect(phase(container)).toBe("celebrating");
+    expect(screen.getByTestId("sparkles")).toBeTruthy();
+    await advance(FULL.celebrateMs);
+    expect(phase(container)).toBe("done");
+    expect(screen.queryByTestId("sparkles")).toBeNull();
+  });
+
+  it.each([
+    ["a tap", (card: Element) => fireEvent.click(card)],
+    ["Escape", () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })],
+    ["Enter", () => fireEvent.keyDown(document.activeElement as Element, { key: "Enter" })],
+    ["Space", () => fireEvent.keyDown(document.activeElement as Element, { key: " " })],
+  ])("skips to the end on %s while it turns", async (_name, skip) => {
+    const { container } = await readyCard();
+    await flip();
+    skip(container.querySelector("[data-reveal]") as Element);
+    expect(phase(container)).toBe("done");
+    expect(typeHeading()?.textContent).toBe("INTJ");
+  });
+});
+
+describe("F1-3 AC14: no second reveal", () => {
+  it("shows the result at once when the page is opened again (refresh, link, back)", async () => {
+    const first = await readyCard();
+    first.unmount();
+    const { container } = renderScreen();
+    await advance(0);
+    expect(typeHeading()?.textContent).toBe("INTJ");
+    expect(flipButton()).toBeNull();
+    expect(house(container)).toBe("Foxwit");
+  });
+});
+
+describe("F1-3 AC15: reduced motion", () => {
+  it("fades in for 200ms, with no sparkles", async () => {
+    reduceMotion();
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    expect(screen.queryByTestId("sparkles")).toBeNull();
+    await advance(199);
+    expect(phase(container)).toBe("revealing");
+    await advance(1);
+    expect(screen.queryByTestId("sparkles")).toBeNull();
+    await advance(0);
+    expect(phase(container)).toBe("done");
+  });
+});
+
+describe("F1-3: a result that does not load during the reveal", () => {
+  it("shows the same error as before, and a retry that works still plays the reveal", async () => {
+    const outcomes = [
+      () => Promise.resolve(json({ error: {} }, 500)),
+      () => Promise.resolve(json(result)),
+    ];
+    vi.stubGlobal("fetch", vi.fn(() => (outcomes.shift() as () => Promise<Response>)()));
+    const { container } = renderScreen();
+    await advance(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/โหลดผลไม่สำเร็จ/);
+    fireEvent.click(screen.getByRole("button", { name: "ลองใหม่" }));
+    await advance(0);
+    fireEvent.load(picture(container));
+    await advance(FULL.minWaitMs);
+    expect(typeHeading()).toBeNull();
+    await flip();
+    expect(typeHeading()?.textContent).toBe("INTJ");
+  });
+});
+
+describe("F1-3b: the build-up, the flash, the house colour", () => {
+  it("a tap starts a build-up before the turn: still no name, house, axes or flash", async () => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    expect(phase(container)).toBe("charging");
+    expect(buildUp()).toBeTruthy();
+    await advance(FULL.buildUpMs - 1);
+    expect(phase(container)).toBe("charging");
+    expect(typeHeading()).toBeNull();
+    expect(house(container)).toBeNull();
+    expect(screen.queryByText("E 30%")).toBeNull();
+    expect(flash()).toBeNull();
+  });
+
+  it("the house colour arrives with the flash, and the build-up is gone", async () => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    expect(house(container)).toBeNull();
+    await advance(FULL.buildUpMs);
+    expect(house(container)).toBe("Foxwit");
+    expect(flash()).toBeTruthy();
+    expect(buildUp()).toBeNull();
+  });
+
+  it("flashes exactly once in a whole reveal", async () => {
+    const { container } = await readyCard();
+    const seen = new Set<Element>();
+    fireEvent.click(flipButton() as HTMLElement);
+    for (let ms = 0; ms <= 5000; ms += 50) {
+      for (const node of screen.queryAllByTestId("flash")) seen.add(node);
+      await advance(50);
+    }
+    expect(phase(container)).toBe("done");
+    expect(seen.size).toBe(1);
+    expect(flash()).toBeNull();
+  });
+
+  it("keeps the keys on the card and lets a tap pass the card back during the build-up", async () => {
+    const { container } = await readyCard();
+    const back = flipButton() as HTMLElement;
+    fireEvent.click(back);
+    expect(phase(container)).toBe("charging");
+    expect(card(container).contains(document.activeElement)).toBe(true);
+    // A disabled button swallows a real tap; an inert one lets it reach the card.
+    expect(back.hasAttribute("inert")).toBe(true);
+  });
+
+  it.each([
+    ["a tap", (el: Element) => fireEvent.click(el)],
+    ["Escape", () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })],
+    ["Enter", () => fireEvent.keyDown(document.activeElement as Element, { key: "Enter" })],
+    ["Space", () => fireEvent.keyDown(document.activeElement as Element, { key: " " })],
+  ])("skips to the card and the house colour on %s during the build-up", async (_name, skip) => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    await advance(FULL.buildUpMs / 2);
+    expect(phase(container)).toBe("charging");
+    skip(card(container));
+    expect(phase(container)).toBe("done");
+    // The result card gets the focus, as after a full turn: a screen reader lands on it.
+    expect(typeHeading()?.closest("[tabindex='-1']")).toBe(document.activeElement);
+    expect(typeHeading()?.textContent).toBe("INTJ");
+    expect(house(container)).toBe("Foxwit");
+    expect(buildUp()).toBeNull();
+    expect(flash()).toBeNull();
+    await advance(5000);
+    expect(phase(container)).toBe("done");
+    expect(flash()).toBeNull();
+  });
+
+  it("has no build-up and no flash with reduced motion", async () => {
+    reduceMotion();
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    for (let ms = 0; ms <= 400; ms += 10) {
+      expect(phase(container)).not.toBe("charging");
+      expect(buildUp()).toBeNull();
+      expect(flash()).toBeNull();
+      await advance(10);
+    }
+    expect(phase(container)).toBe("done");
+  });
+});
+
+describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", () => {
+  const splash = () => screen.queryByTestId("splash");
+  const circle = () => screen.queryByTestId("spin-circle");
+  const heading = () => screen.getByRole("heading", { level: 1, name: "INTJ" });
+  const letters = () => [...heading().querySelectorAll<HTMLElement>("[data-letter]")];
+  const nameState = () => heading().getAttribute("data-name");
+
+  function stubVibrate(impl: () => boolean = () => true) {
+    const vibrate = vi.fn(impl);
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+    return vibrate;
+  }
+  afterEach(() => {
+    delete (navigator as { vibrate?: unknown }).vibrate;
+  });
+
+  async function celebrate() {
+    await flip();
+    await advance(REVEALING_MS);
+  }
+
+  it("the house colour spreads from the centre at the flash, instead of switching the page at once", async () => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    expect(splash()).toBeNull();
+    await advance(FULL.buildUpMs);
+    const page = splash()?.parentElement as HTMLElement;
+    expect(page.getAttribute("data-house")).toBe("Foxwit");
+    // The page itself stays on the night colour; only the growing circle carries the house colour.
+    expect(page.className).toContain("bg-base-100!");
+    // The card hides almost the whole page, so one wave of the colour also crosses in front of it.
+    expect(screen.queryAllByTestId("wave")).toHaveLength(1);
+    await advance(REVEALING_MS);
+    expect(splash()).toBeTruthy();
+    await advance(FULL.celebrateMs);
+    expect(phase(container)).toBe("done");
+    expect(splash()).toBeNull();
+    expect(page.className).not.toContain("bg-base-100!");
+  });
+
+  it("holds the name back while the card turns, then stamps it letter by letter", async () => {
+    await readyCard();
+    await flip();
+    expect(nameState()).toBe("hidden");
+    await advance(REVEALING_MS);
+    expect(nameState()).toBe("stamping");
+    expect(letters().map((l) => l.textContent)).toEqual(["I", "N", "T", "J"]);
+    expect(letters().map((l) => l.style.animationDelay)).toEqual(
+      [0, 1, 2, 3].map((i) => `calc(var(--reveal-stamp-step) * ${i})`),
+    );
+    await advance(FULL.celebrateMs);
+    expect(nameState()).toBe("shown");
+    expect(heading().textContent).toBe("INTJ");
+  });
+
+  it("is read once, as one word, and keeps the same letters in every state", async () => {
+    await readyCard();
+    await flip();
+    const shapes: string[] = [];
+    for (const wait of [0, REVEALING_MS, FULL.celebrateMs]) {
+      await advance(wait);
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(heading().getAttribute("aria-label")).toBe("INTJ");
+      expect([...heading().children].every((c) => c.getAttribute("aria-hidden") === "true")).toBe(true);
+      shapes.push(`${heading().children.length}:${heading().textContent}`);
+    }
+    // Same boxes from hidden to shown: the space of the name is there before it lands.
+    expect(shapes).toEqual(["4:INTJ", "4:INTJ", "4:INTJ"]);
+  });
+
+  // Split into letters, the font no longer kerns them: T-J and F-J are its only two such pairs
+  // among the 16 types (measured in Chrome), so the plain word's place is kept by hand.
+  it("keeps the J as close to its T as in the plain word", async () => {
+    await readyCard();
+    await flip();
+    expect(letters().map((l) => l.classList.contains("-ml-[0.06em]"))).toEqual([false, false, false, true]);
+  });
+
+  it.each([
+    ["while the card turns", 0],
+    ["while the name is stamped", REVEALING_MS + 100],
+  ])("a skip %s shows the whole name at once", async (_when, wait) => {
+    const { container } = await readyCard();
+    await flip();
+    await advance(wait);
+    fireEvent.click(card(container));
+    expect(phase(container)).toBe("done");
+    expect(nameState()).toBe("shown");
+    expect(heading().textContent).toBe("INTJ");
+    expect(splash()).toBeNull();
+    expect(circle()).toBeNull();
+    expect(house(container)).toBe("Foxwit");
+  });
+
+  it("turns the magic circle over the picture while it celebrates, with sparkles in the house colour", async () => {
+    await readyCard();
+    await flip();
+    expect(circle()).toBeNull();
+    await advance(REVEALING_MS);
+    expect(circle()?.closest("article")).toBeTruthy();
+    const stars = [...screen.getByTestId("sparkles").querySelectorAll("svg")];
+    expect(stars.length).toBeGreaterThan(0);
+    for (const star of stars) expect(star.getAttribute("class")).toContain("fill-(--color-house)");
+    await advance(FULL.celebrateMs);
+    expect(circle()).toBeNull();
+  });
+
+  it("buzzes once, at the flash", async () => {
+    const vibrate = stubVibrate();
+    await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    await advance(FULL.buildUpMs - 1);
+    expect(vibrate).not.toHaveBeenCalled();
+    await advance(1);
+    expect(vibrate.mock.calls).toEqual([[40]]);
+    await advance(5000);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not buzz when the player skips before the flash", async () => {
+    const vibrate = stubVibrate();
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    await advance(FULL.buildUpMs / 2);
+    fireEvent.click(card(container));
+    await advance(5000);
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["there is no navigator.vibrate", () => {}],
+    ["navigator.vibrate throws", () => void stubVibrate(() => { throw new Error("blocked"); })],
+  ])("reveals all the same when %s", async (_why, arrange) => {
+    arrange();
+    const { container } = await readyCard();
+    await celebrate();
+    expect(phase(container)).toBe("celebrating");
+  });
+
+  it("with reduced motion: no splash, no stamp, no circle, no buzz", async () => {
+    reduceMotion();
+    const vibrate = stubVibrate();
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    for (let ms = 0; ms <= 400; ms += 10) {
+      expect(nameState()).toBe("shown");
+      expect(splash()).toBeNull();
+      expect(screen.queryByTestId("wave")).toBeNull();
+      expect(circle()).toBeNull();
+      await advance(10);
+    }
+    expect(phase(container)).toBe("done");
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+});
