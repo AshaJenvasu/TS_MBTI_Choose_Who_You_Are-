@@ -2,6 +2,7 @@
 // ปล่อย: git commit ปกติ (ตามกติกา commit ใน CLAUDE.md)
 // กัน: git push · gh pr create|merge · git add แบบเหมารวม (. / -A / -u) · git add ไฟล์ settings.local.json / .env*
 //      git commit -a / --all / --no-verify / --amend · git rebase · git reset --hard
+//      อ่าน/คัดลอก .env ด้วย cat, type, Get-Content ฯลฯ · curl|sh และรูปใกล้เคียง
 // เป็นตัวกันพลาด ไม่ใช่กำแพงความปลอดภัย (ดูข้อจำกัดใน SKILL.md ของ repo-agent-setup)
 export {};
 
@@ -88,8 +89,47 @@ function blockReason(command: string): string | undefined {
   return undefined;
 }
 
+// คำสั่งที่พิมพ์เนื้อไฟล์ออกมาหรือคัดลอกไปที่อื่น
+const READERS = new Set(["cat", "head", "tail", "less", "more", "type", "get-content", "gc", "grep", "rg", "sed", "awk", "cp", "source", ".", "base64", "xxd"]);
+const PATTERN_FIRST = new Set(["grep", "rg", "sed", "awk"]); // argument แรกคือคำค้น ไม่ใช่ไฟล์
+const isEnvFile = (p: string) => /(^|[\\/])\.env(\.[^\\/]+)?$/.test(p) && !SAFE_SUFFIX.test(p);
+
+function unsafeShellReason(command: string): string | undefined {
+  // ตัดเนื้อ heredoc ออกก่อน (เช่นข้อความ commit ที่เล่าถึงคำสั่งพวกนี้)
+  const noHeredoc = command.replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\b/g, "");
+  const noQuotes = noHeredoc.replace(/"[^"]*"|'[^']*'/g, '""');
+  if (
+    /\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n;&]*\|\s*(sudo\s+)?((ba|z|da)?sh|iex|invoke-expression)\b/i.test(noQuotes) ||
+    /\b(ba|z|da)?sh\s+(-c\s+)?["']?(\$\(|<\()\s*(curl|wget)\b/i.test(noHeredoc)
+  ) {
+    return "ห้ามโหลดสคริปต์จากเน็ตมารันทันที ให้โหลดลงไฟล์ อ่านก่อน แล้วถามผู้ใช้";
+  }
+  for (const segment of noHeredoc.split(/&&|\|\||;|\||\n/)) {
+    const tokens = (segment.match(/"[^"]*"|'[^']*'|[<>]|[^\s<>"']+/g) ?? []).filter(
+      (t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t),
+    );
+    if (tokens.length === 0) continue;
+    const redirected = tokens.some((t, i) => t === "<" && isEnvFile(unquote(tokens[i + 1] ?? "")));
+    const program = (unquote(tokens[0]).split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.exe$/, "") || ".";
+    let args = tokens.slice(1).map(unquote).filter((a) => !a.startsWith("-"));
+    const out = args.indexOf(">");
+    if (out >= 0) args = args.slice(0, out); // ปลายทางที่เขียนลงไม่ใช่การอ่าน
+    if (PATTERN_FIRST.has(program)) args = args.slice(1);
+    if (program === "cp") args = args.slice(0, -1); // ตัวสุดท้ายคือปลายทาง
+    if (redirected || (READERS.has(program) && args.some(isEnvFile))) {
+      return "ห้ามอ่านหรือคัดลอกไฟล์ .env (ดูชื่อตัวแปรได้จาก .env.example ถ้าต้องรู้ค่าให้ถามผู้ใช้)";
+    }
+  }
+  return undefined;
+}
+
 const input = (await Bun.stdin.json()) as HookInput;
 const command = input.tool_input?.command ?? "";
+const unsafe = unsafeShellReason(command);
+if (unsafe) {
+  console.error(unsafe);
+  process.exit(2);
+}
 const reason = blockReason(command);
 
 if (reason) {

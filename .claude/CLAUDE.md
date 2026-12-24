@@ -28,6 +28,8 @@ BOUNDED CONTEXTS:
 - พิสูจน์ว่า tool ทำงาน ใช้หลักฐาน 1 ชุดพอ
 - commit เองได้เมื่อ `verify` เขียวและ `decisions.md` อัปเดตแล้ว · 1 ticket = 1 commit · `git add` ทีละไฟล์ของ ticket เท่านั้น ห้าม `git add .` / `-A` · ห้ามแตะ `.claude/settings.local.json` และ `.env*` · ห้าม `--no-verify` / `--amend` / rebase / `reset --hard` · จบงานที่ "commit แล้ว พร้อมรีวิว" แล้วรายงาน hash + ข้อความ commit
 - ห้าม push / เปิด PR / merge เอง ผู้ใช้เป็นคนทำเท่านั้น
+- ข้อความ commit: หัวข้อ 10–72 ตัวอักษร · เนื้อความบอกว่าทำไม · ตรงกับ diff · ห้ามมี secret, fixes #n, [skip ci], @ชื่อ · ส่งผ่าน `git commit -F - <<'EOF'` · ห้ามแก้ `core.hooksPath`
+- ตัวสแกน secret ตรวจบรรทัดที่เพิ่มใหม่: ค่าปลอมใน test ใส่ `secret-ok: <เหตุผล>` บนบรรทัดเดียวกันและรายงานในช่อง ⚠️ · clone ใหม่ผู้ใช้ต้องตั้ง `core.hooksPath` เอง
 - repo นี้ **public**: `.scratch/` ไม่ commit (ยังเขียนและอัปเดตตามเดิม · ข้อนี้ชนะข้อที่ให้ commit หรือ `git rm` ไฟล์ในนั้น) · จุดอ่อนที่ยังไม่แก้ ห้ามเขียนลงไฟล์ที่ track หรือข้อความ commit
 
 ## Code & data rules

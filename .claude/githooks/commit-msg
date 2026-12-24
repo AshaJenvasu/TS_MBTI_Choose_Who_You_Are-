@@ -1,0 +1,4 @@
+#!/bin/sh
+# git commit-msg hook: ตรวจเฉพาะ commit ที่สั่งจาก Claude Code (CLAUDECODE=1) · commit ที่ผู้ใช้พิมพ์เองผ่านได้เลย
+[ "$CLAUDECODE" = "1" ] || exit 0
+exec bun "$(dirname "$0")/check-commit-msg.ts" "$1"
