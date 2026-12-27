@@ -17,7 +17,7 @@ BOUNDED CONTEXTS:
 - SharedResultView = มุมมองผลที่แชร์ แบบ Anonymous เสมอ (mbtiType, character, house, goldenPair) ไม่มีชื่อ/ข้อมูลส่วนตัว/id ภายใน
 - CompatibilityLabel = ป้ายความเข้ากันของ 2 type: SAME_TYPE / GOLDEN_PAIR / COMPATIBLE / CHALLENGING / NEUTRAL (ตัดสินตามลำดับนี้ โดย COMPATIBLE/CHALLENGING มาจากตาราง mbti_type_compatibility)
   LATEST EVENT FLOW: เจ้าของผล → ShareResultLink (POST /api/share, X-Guest-Token หรือ session) → ShareLinkGenerated (201 ใหม่ / 200 ลิงก์เดิม, 1 ผล = 1 ลิงก์); Visitor → ViewSharedResult (GET /api/share/:shareToken, public) → SharedResultViewed (Anonymous view); Visitor (มีผลของตัวเอง) → CompareWithSharedResult (GET /api/share/:shareToken/compare?myResultId) → CompatibilityCalculated ({ label, myType, theirType }) | ไม่มี proof → 400 AUTH_REQUIRED | token ไม่พบ → 404 SHARE_NOT_FOUND | ไม่ใช่เจ้าของ/ไม่มีผล → 404 RESULT_NOT_FOUND
-  CURRENT FEATURE: DESIGN.md ทิศทาง C "ไพ่คัดบ้าน" เสร็จ (2026-12-15, แทน B โถงเทียน) · F1-1 ถึง F1-3c commit แล้ว · F1-3d พิธีเปิดไพ่ครบ + ปุ่ม "ข้าม" (2026-12-27) commit แล้ว · pair-reasons ticket 1-2 (เหตุผลของคู่ครบ 16 type, 2026-12-22) commit แล้ว · F1-4 ประตู intro (2026-12-22) commit แล้ว · ถัดไป F1-5 · ดู .scratch/pair-reasons/HANDOFF.md, .scratch/fe-epic-1/HANDOFF.md, .scratch/design-system/HANDOFF.md, .scratch/fe-1/HANDOFF.md, .scratch/code-review/HANDOFF.md, docs/architecture.md
+  CURRENT FEATURE: DESIGN.md ทิศทาง C "ไพ่คัดบ้าน" เสร็จ (2026-12-15, แทน B โถงเทียน) · F1-1 ถึง F1-3c commit แล้ว · F1-3d พิธีเปิดไพ่ครบ + ปุ่ม "ข้าม" (2026-12-27) commit แล้ว · pair-reasons ticket 1-2 (เหตุผลของคู่ครบ 16 type, 2026-12-22) commit แล้ว · F1-4 ประตู intro (2026-12-22) commit แล้ว · F1-5 e2e ของ Epic 1 (2026-12-27) commit แล้ว · ดู .scratch/pair-reasons/HANDOFF.md, .scratch/fe-epic-1/HANDOFF.md, .scratch/design-system/HANDOFF.md, .scratch/fe-1/HANDOFF.md, .scratch/code-review/HANDOFF.md, docs/architecture.md
 
 ## Working style
 
@@ -98,24 +98,26 @@ BOUNDED CONTEXTS:
   │   ├── api/                # questions.ts + เทส
   │   ├── components/         # quiz-screen.tsx + component ของหน้าทำแบบทดสอบ + เทส
   │   ├── hooks/              # ลำดับคำถาม · ความคืบหน้า · คำตอบร่างใน localStorage + เทส
-  │   └── schemas/            # list-questions.schema.ts, draft-answers.schema.ts
+  │   ├── schemas/            # list-questions.schema.ts, draft-answers.schema.ts
+  │   └── e2e/                # epic-1.e2e.ts (Playwright)
   ├── shared/providers/       # providers.tsx
   ├── shared/ui/              # button.tsx, design-screen.tsx (หน้า /design) + เทส
   └── scripts/dev/            # proxy-stub.ts, verify-proxy.ts
   ```
   - route หน้าผล: `/result/[resultId]` (resultId อยู่ใน URL ได้ · guest token อยู่ใน localStorage คีย์ `mbti:guest-token:v1:<resultId>` และส่งทาง header `X-Guest-Token` เท่านั้น **ห้ามอยู่ใน URL** · ห้ามมี `console.*` ใน ts/tsx ของ `app/` `features/` `shared/` — `rules.test.ts` ล็อก)
-  - config อยู่ root: `next.config.ts` (proxy), `vite.config.ts`, `cloudflare.config.ts`, `vitest.config.ts` · `package.json` และ `bun.lock` แยกจาก `server/`
+  - config อยู่ root: `next.config.ts` (proxy), `vite.config.ts`, `cloudflare.config.ts`, `vitest.config.ts`, `playwright.config.ts` · `package.json` และ `bun.lock` แยกจาก `server/`
   - `rules.test.ts` (root) ล็อกกฎด้วยเครื่อง: ไม่มี route ขึ้นต้น `/api` · ไม่มีค่าสี (hex/rgb/hsl/oklch) ใน ts/tsx ของ `app/` `features/` `shared/` (ค่าสีอยู่ `app/globals.css` ที่เดียว) · ไม่มีไฟล์ `questions-smoke*`
   - `/design` = หน้า component dev only: `app/design/page.tsx` เรียก `notFound()` เมื่อ `NODE_ENV=production`
 - **กฎ: ไฟล์ใหม่วางใน `features/<context>/` หรือ `shared/` · `app/` บางที่สุด แค่ประกอบ feature เข้า route ห้ามมี logic**
   - `app/.../page.tsx` = บอก route แล้วเรียก screen 1 ตัว
   - `features/<ctx>/components/*-screen.tsx` = ดึงข้อมูล + ประกอบหน้า + loading/error/empty
   - component อื่น (`features/<ctx>/components/`, `shared/ui/`) = รับ props อย่างเดียว ไม่ดึง API · ใช้ ≥ 2 context → `shared/ui/`
-  - ใน `features/<context>/` มีได้: `components/`, `hooks/`, `api/`, `schemas/` · `shared/` เก็บของที่ใช้ข้าม context (`ui/`, `providers/`, `utils/`) · สร้างโฟลเดอร์เมื่อมีของจริงเท่านั้น
+  - ใน `features/<context>/` มีได้: `components/`, `hooks/`, `api/`, `schemas/`, `e2e/` · `shared/` เก็บของที่ใช้ข้าม context (`ui/`, `providers/`, `utils/`) · สร้างโฟลเดอร์เมื่อมีของจริงเท่านั้น
   - "schema" = Zod validation ความหมายเดียวกับฝั่ง server (โฟลเดอร์ฝั่ง client ชื่อ `schemas/`)
   - ห้ามตั้ง top-level ตามหน้าจอหรือชนิดไฟล์ (เช่น `quiz/`, `components/`, `lib/`)
 - scripts/ = เครื่องมือ dev ไม่ใช่โค้ดแอป ไม่ถูก import จากโค้ดแอป · ข้อยกเว้นนี้ใช้กับ scripts/ เท่านั้น
 - คำสั่ง (ใน `client/`): `bun run dev` · `bun run verify` (= `bun run test && bun run typecheck` หยุดทันทีที่ขั้นใดล้ม · Definition of Done ของ client) · `bun run test` · `bun run typecheck` · `bun run proxy-stub` · `bun run proxy:verify` (ปิด dev server ก่อน · ข้อ 4 ต้องเปิด API จริง ไม่เปิด = ข้าม, exit 2) · หน้าที่เรียก API ต้องเปิด `cd server && bun run dev` ด้วย
+- e2e (ใน `client/`): `bun run e2e` · ต้องเปิด Postgres ก่อน (`cd server && bun run db:up`) · สตาร์ต API (:8791 บนฐาน `mbti_test` ผ่าน `server` `bun run e2e:server`) กับ dev server (:5183) เอง · ปิด dev server ของตัวเองก่อนรัน · ไม่อยู่ใน `verify` · ห้ามรันพร้อม test ของ server (ใช้ฐานเดียวกันและ test ของ server ล้างตาราง) · รันด้วย Node เท่านั้น ห้าม `--bun` (`cloudflare.config.ts` โหลดบน Bun ไม่ได้) · เครื่องใหม่ลง browser ด้วย `bun run playwright install chromium` · รายงานอยู่ `client/playwright-report/`
 - proxy: `/api/*` ไป API ตาม `rewrites` ใน `next.config.ts` ปลายทางคือ env `API_PROXY_TARGET` (ค่าเริ่มต้น `http://127.0.0.1:8787`) ทดสอบกับ stub: `API_PROXY_TARGET=http://127.0.0.1:8799`
 - พอร์ต dev `5173` (ไม่ได้ตั้ง `strictPort`: ถ้าพอร์ตถูกใช้อยู่จะย้ายไป `5174`) · รัน dev ซ้อนในโปรเจกต์เดียวกันไม่ได้ (Vite ฟ้องว่ามี process อยู่แล้ว)
 - **กฎ: หน้าและ route ของ Next.js ห้ามใช้ path ที่ขึ้นต้น `/api`** (เป็นของ API ทั้งหมด, ADR-007)

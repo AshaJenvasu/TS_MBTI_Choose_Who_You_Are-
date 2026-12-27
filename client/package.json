@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.9",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -40,6 +41,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "bun run test && bun run typecheck",
+    "e2e": "playwright test",
     "proxy-stub": "bun run scripts/dev/proxy-stub.ts",
     "proxy:verify": "bun run scripts/dev/verify-proxy.ts",
     "deploy": "vinext-cloudflare deploy"
