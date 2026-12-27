@@ -10,15 +10,16 @@ import {
 import { hasRevealTicket, takeRevealTicket } from "./reveal-ticket";
 import { prefersReducedMotion } from "./show-control";
 
-type Reveal = { phase: RevealPhase; motion: MotionMode };
+/** `revealed`: this visit plays the show, so its glow stays behind the card when it is over. */
+type Reveal = { phase: RevealPhase; motion: MotionMode; revealed: boolean };
 
 function start(resultId: string): Reveal {
-  if (!hasRevealTicket(resultId)) return { phase: "done", motion: "full" };
-  return { phase: "waiting", motion: prefersReducedMotion() ? "reduced" : "full" };
+  if (!hasRevealTicket(resultId)) return { phase: "done", motion: "full", revealed: false };
+  return { phase: "waiting", motion: prefersReducedMotion() ? "reduced" : "full", revealed: true };
 }
 
 export function useReveal(resultId: string, hasResult: boolean) {
-  const [{ phase, motion }, dispatch] = useReducer(
+  const [{ phase, motion, revealed }, dispatch] = useReducer(
     (state: Reveal, event: Parameters<typeof nextPhase>[1]) => ({
       ...state,
       phase: nextPhase(state.phase, event),
@@ -71,6 +72,7 @@ export function useReveal(resultId: string, hasResult: boolean) {
   return {
     phase,
     motion,
+    revealed,
     timing,
     flip: useCallback(() => dispatch(motion === "full" ? "flip" : "fade"), [motion]),
     skip: useCallback(() => dispatch("skip"), []),

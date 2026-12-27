@@ -12,7 +12,6 @@ import { Button } from "@/shared/ui/button";
 import { AxisBreakdown } from "./axis-breakdown";
 import { CompatibilityTypes } from "./compatibility-types";
 import { LoadingStatus } from "./loading-status";
-import { MagicCircle } from "./magic-circle";
 import { QuizNotice } from "./quiz-notice";
 import { ResultCard } from "./result-card";
 import { RevealCard } from "./reveal-card";
@@ -34,6 +33,7 @@ export function ResultScreen({ resultId }: { resultId: string }) {
     <RevealCard
       phase={reveal.phase}
       motion={reveal.motion}
+      revealed={reveal.revealed}
       onFlip={reveal.flip}
       onSkip={reveal.skip}
     >
@@ -44,11 +44,6 @@ export function ResultScreen({ resultId }: { resultId: string }) {
           house={data.house}
           onImageSettled={reveal.imageSettled}
           nameStamp={full ? name : "shown"}
-          overPicture={
-            full && reveal.phase === "celebrating" ? (
-              <MagicCircle data-testid="spin-circle" className="w-full animate-[reveal-spin_var(--reveal-celebrate)_ease-out_both]" />
-            ) : undefined
-          }
         />
       )}
     </RevealCard>

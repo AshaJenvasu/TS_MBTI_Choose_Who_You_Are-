@@ -97,7 +97,7 @@ body {
     transform: scale(0.3);
   }
   30% {
-    opacity: 1;
+    opacity: 0.55;
   }
   to {
     opacity: 0;
@@ -105,52 +105,145 @@ body {
   }
 }
 
+/* F1-3d build-up: the card rises and shivers harder and harder. */
 @keyframes reveal-tremble {
-  0%,
+  0% {
+    transform: none;
+  }
+  14% {
+    transform: translate(-1px, -0.1rem) rotate(-0.6deg);
+  }
+  28% {
+    transform: translate(2px, -0.2rem) rotate(0.9deg);
+  }
+  42% {
+    transform: translate(-3px, -0.3rem) rotate(-1.3deg);
+  }
+  56% {
+    transform: translate(3px, -0.4rem) rotate(1.7deg) scale(1.01);
+  }
+  68% {
+    transform: translate(-4px, -0.5rem) rotate(-2.1deg) scale(1.02);
+  }
+  78% {
+    transform: translate(5px, -0.55rem) rotate(2.4deg) scale(1.03);
+  }
+  88% {
+    transform: translate(-5px, -0.6rem) rotate(-2.6deg) scale(1.035);
+  }
   100% {
-    transform: rotate(0) scale(1);
-  }
-  15% {
-    transform: rotate(-1deg) scale(1.005);
-  }
-  30% {
-    transform: rotate(1.2deg) scale(1.01);
-  }
-  45% {
-    transform: rotate(-1.6deg) scale(1.015);
-  }
-  60% {
-    transform: rotate(2deg) scale(1.02);
-  }
-  75% {
-    transform: rotate(-2.4deg) scale(1.03);
-  }
-  90% {
-    transform: rotate(2.8deg) scale(1.04);
-  }
-  100% {
-    transform: rotate(0) scale(1.05);
+    transform: translate(0, -0.75rem) scale(1.04);
   }
 }
 
-/* F1-3b build-up: the circle is drawn (pathLength 1) while the light in the middle grows. */
-@keyframes reveal-draw {
+/* The hush: the card holds still and draws in. */
+@keyframes reveal-hush {
   from {
-    stroke-dashoffset: 1;
+    transform: translate(0, -0.75rem) scale(1.04);
   }
   to {
-    stroke-dashoffset: 0;
+    transform: scale(0.94);
   }
 }
 
-@keyframes reveal-charge {
+@keyframes reveal-dim {
   from {
-    opacity: 0.3;
-    transform: scale(0.05);
+    opacity: 0;
+  }
+  40%,
+  to {
+    opacity: 0.92;
+  }
+}
+
+@keyframes reveal-node {
+  from {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+@keyframes reveal-seal {
+  to {
+    transform: rotate(240deg);
+  }
+}
+
+@keyframes reveal-floor {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(0deg);
+  }
+  45% {
+    opacity: 0.6;
   }
   to {
     opacity: 1;
-    transform: scale(1.3);
+    transform: scale(0.8) rotate(200deg);
+  }
+}
+
+/* Three gathers of power, each one quicker to arrive. */
+@keyframes reveal-gather {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  14% {
+    opacity: 0.9;
+  }
+  32% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  34% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  48% {
+    opacity: 1;
+  }
+  64% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  66% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes reveal-core {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0.55;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes reveal-squeeze {
+  from {
+    opacity: 0.55;
+    transform: scale(1.2);
+  }
+  to {
+    opacity: 0.55;
+    transform: scale(0.35);
   }
 }
 
@@ -167,6 +260,111 @@ body {
   }
 }
 
+/* F1-3d: the screen shakes at the burst, and thumps when the card lands. */
+@keyframes reveal-quake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-9px, 6px);
+  }
+  50% {
+    transform: translate(8px, -7px);
+  }
+  75% {
+    transform: translate(-5px, 4px);
+  }
+}
+
+@keyframes reveal-slam {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translate(0, 14px);
+  }
+  45% {
+    transform: translate(-6px, -8px);
+  }
+  70% {
+    transform: translate(4px, 4px);
+  }
+}
+
+/* The card spins, comes at the reader and drops. 900deg ends on the result side. */
+@keyframes reveal-card {
+  from {
+    transform: scale(0.94) rotateY(0deg);
+  }
+  45% {
+    transform: translateY(-2rem) scale(0.72) rotateY(420deg);
+  }
+  80% {
+    transform: translateY(-1rem) scale(1.1) rotateY(860deg);
+  }
+  to {
+    transform: rotateY(900deg);
+  }
+}
+
+@keyframes reveal-shard {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--turn)) translateY(0);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--turn)) translateY(var(--reach)) rotate(var(--spin));
+  }
+}
+
+@keyframes reveal-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+/* One fall from above the screen to below it. */
+@keyframes reveal-confetti {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  2%,
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--drift), 105dvh) rotate(var(--spin));
+  }
+}
+
+@keyframes reveal-halo {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 0.55;
+    transform: scale(1.1);
+  }
+  to {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
 /* F1-3c: the house colour spreads out from the centre; 75% reaches the corners. */
 @keyframes reveal-splash {
   from {
@@ -180,7 +378,7 @@ body {
 /* F1-3c: the ring of house colour that passes over the card as the page takes the colour. */
 @keyframes reveal-wave {
   from {
-    opacity: 0.6;
+    opacity: 0.55;
     transform: scale(0);
   }
   to {
@@ -205,27 +403,11 @@ body {
   }
 }
 
-/* F1-3c: the magic circle turns slowly over the picture and fades out. */
-@keyframes reveal-spin {
+/* The house and the tagline, after the name. */
+@keyframes reveal-follow {
   from {
-    opacity: 0.9;
-    transform: rotate(0deg);
-  }
-  to {
     opacity: 0;
-    transform: rotate(70deg);
-  }
-}
-
-@keyframes reveal-sparkle {
-  from,
-  to {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.1);
+    transform: translateY(0.5rem);
   }
 }
 

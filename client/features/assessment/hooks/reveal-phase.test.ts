@@ -15,22 +15,24 @@ describe("reveal phases (DESIGN.md, กาชา reveal)", () => {
   it("waits, waits for a tap, builds up, reveals, celebrates, then is done", () => {
     expect(run(["cardReady"])).toBe("ready");
     expect(run(["cardReady", "flip"])).toBe("charging");
-    expect(run(["cardReady", "flip", "timeUp"])).toBe("revealing");
-    expect(run(["cardReady", "flip", "timeUp", "timeUp"])).toBe("celebrating");
-    expect(run(["cardReady", "flip", "timeUp", "timeUp", "timeUp"])).toBe("done");
+    expect(run(["cardReady", "flip", "timeUp"])).toBe("hushed");
+    expect(run(["cardReady", "flip", "timeUp", "timeUp"])).toBe("revealing");
+    expect(run(["cardReady", "flip", "timeUp", "timeUp", "timeUp"])).toBe("celebrating");
+    expect(run(["cardReady", "flip", "timeUp", "timeUp", "timeUp", "timeUp"])).toBe("done");
   });
 
   it("a fade (reduced motion) has no build-up", () => {
     expect(run(["cardReady", "fade"])).toBe("revealing");
   });
 
-  it("can be skipped while building up, revealing and celebrating", () => {
+  it("can be skipped while building up, hushed, revealing and celebrating", () => {
     expect(run(["cardReady", "flip", "skip"])).toBe("done");
     expect(run(["cardReady", "flip", "timeUp", "skip"])).toBe("done");
     expect(run(["cardReady", "flip", "timeUp", "timeUp", "skip"])).toBe("done");
+    expect(run(["cardReady", "flip", "timeUp", "timeUp", "timeUp", "skip"])).toBe("done");
   });
 
-  it("the card is face down until the build-up is over, and the show runs from the tap", () => {
+  it("the card is face down until the hush is over, and the show runs from the tap", () => {
     const phases = Object.entries(REVEAL_SHOW);
     expect(phases.filter(([, show]) => show.faceUp).map(([name]) => name).sort()).toEqual([
       "celebrating",
@@ -40,6 +42,7 @@ describe("reveal phases (DESIGN.md, กาชา reveal)", () => {
     expect(phases.filter(([, show]) => show.playing).map(([name]) => name).sort()).toEqual([
       "celebrating",
       "charging",
+      "hushed",
       "revealing",
     ]);
   });
@@ -58,33 +61,44 @@ describe("reveal phases (DESIGN.md, กาชา reveal)", () => {
   });
 });
 
-describe("reveal timing (DESIGN.md: the name shows within 6s of the last answer, tap wait not counted)", () => {
+describe("reveal timing (F1-3d AC24, DESIGN.md)", () => {
   const { full, reduced } = REVEAL_TIMING;
+  const landed = IMAGE_WAIT_MS + full.buildUpMs + full.hushMs + full.flashMs + full.turnMs;
+  const named = landed + full.stampDelayMs + 3 * full.stampStepMs + full.stampLandMs;
 
-  it("leaves 1s for the send and the result, even when the picture is given up on", () => {
-    expect(IMAGE_WAIT_MS + full.buildUpMs + full.flashMs + full.turnMs).toBeLessThanOrEqual(5000);
+  it("charges 2.2s, hushes 0.4s, bursts at 2.6s after the tap and lands at 3.7s", () => {
+    expect(full.buildUpMs).toBe(2200);
+    expect(full.hushMs).toBe(400);
+    expect(full.buildUpMs + full.hushMs + full.flashMs + full.turnMs).toBe(3700);
   });
 
-  it("builds some suspense: a face-down wait and a build-up before the turn", () => {
+  it("lands within 7s even when the picture is given up on", () => {
+    expect(landed).toBeLessThanOrEqual(7000);
+  });
+
+  it("has the whole name down within 8s", () => {
+    expect(named).toBeLessThanOrEqual(8000);
+  });
+
+  it("waits face down for at least 1.5s before the card can be tapped", () => {
     expect(full.minWaitMs).toBeGreaterThanOrEqual(1500);
-    expect(full.buildUpMs).toBeGreaterThanOrEqual(800);
   });
 
-  it("the flash is short, and the light burst ends before the sparkles start", () => {
+  it("the flash is short, and the light burst ends before the card lands", () => {
     expect(full.flashMs).toBeGreaterThan(0);
     expect(full.flashMs).toBeLessThanOrEqual(200);
     expect(full.burstMs).toBeLessThanOrEqual(full.flashMs + full.turnMs);
   });
 
-  it("stamps a four-letter type inside the celebration, in 600ms at most", () => {
-    const whole = 3 * full.stampStepMs + full.stampLandMs;
+  it("stamps a four-letter type letter by letter, in 600ms at most", () => {
     expect(full.stampStepMs).toBeGreaterThanOrEqual(100);
     expect(full.stampStepMs).toBeLessThanOrEqual(140);
-    expect(whole).toBeLessThanOrEqual(600);
-    expect(whole).toBeLessThanOrEqual(full.celebrateMs);
-    // The name is complete this long after the answer is sent, not counting the send and the wait
-    // for a tap. Accepted in F1-3c as more than the old 5s; it must not creep further.
-    expect(IMAGE_WAIT_MS + full.buildUpMs + full.flashMs + full.turnMs + whole).toBeLessThanOrEqual(5600);
+    expect(3 * full.stampStepMs + full.stampLandMs).toBeLessThanOrEqual(600);
+  });
+
+  it("celebrates once, and has stopped within 5s of the landing", () => {
+    expect(full.celebrateMs).toBeGreaterThan(named - landed);
+    expect(full.celebrateMs).toBeLessThanOrEqual(5000);
   });
 
   it("splashes the house colour for about half a second, and buzzes for a moment", () => {
@@ -99,18 +113,16 @@ describe("reveal timing (DESIGN.md: the name shows within 6s of the last answer,
       waiting: "hidden",
       ready: "hidden",
       charging: "hidden",
+      hushed: "hidden",
       revealing: "hidden",
       celebrating: "stamping",
       done: "shown",
     });
   });
 
-  it("reduced motion stays a short fade with no hold and no celebration", () => {
-    expect(reduced.buildUpMs).toBe(0);
-    expect(reduced.flashMs).toBe(0);
-    expect(reduced.burstMs).toBe(0);
-    expect(reduced.celebrateMs).toBe(0);
-    expect([reduced.splashMs, reduced.stampStepMs, reduced.stampLandMs, reduced.vibrateMs]).toEqual([0, 0, 0, 0]);
+  it("reduced motion stays a short fade with no charge, no hush and no celebration", () => {
+    expect([reduced.buildUpMs, reduced.hushMs, reduced.flashMs, reduced.burstMs, reduced.celebrateMs]).toEqual([0, 0, 0, 0, 0]);
+    expect([reduced.splashMs, reduced.stampDelayMs, reduced.stampStepMs, reduced.stampLandMs, reduced.vibrateMs]).toEqual([0, 0, 0, 0, 0]);
     expect(reduced.turnMs).toBeLessThanOrEqual(300);
   });
 });

@@ -86,14 +86,22 @@ async function readyCard(strict = false) {
   return view;
 }
 
-/** The tap, then the whole build-up: the card starts to turn. */
-async function flip() {
+/** The tap, then the whole build-up: everything goes dark. */
+async function toHush() {
   fireEvent.click(flipButton() as HTMLElement);
   await advance(FULL.buildUpMs);
 }
 
+/** The tap, the build-up and the hush: the burst, and the card starts to turn. */
+async function flip() {
+  await toHush();
+  await advance(FULL.hushMs);
+}
+
 const buildUp = () => screen.queryByTestId("build-up");
 const flash = () => screen.queryByTestId("flash");
+const hush = () => screen.queryByTestId("hush");
+const confetti = () => screen.queryByTestId("confetti");
 const card = (container: HTMLElement) => container.querySelector("[data-reveal]") as HTMLElement;
 
 beforeEach(() => {
@@ -176,17 +184,17 @@ describe("F1-3 AC12/AC13: the flip", () => {
     expect(screen.getByText("E 30%")).toBeTruthy();
   });
 
-  it("flashes and turns, then celebrates with sparkles, then is done", async () => {
+  it("flashes and turns, then celebrates with confetti, then is done", async () => {
     const { container } = await readyCard();
     await flip();
     await advance(REVEALING_MS - 1);
     expect(phase(container)).toBe("revealing");
     await advance(1);
     expect(phase(container)).toBe("celebrating");
-    expect(screen.getByTestId("sparkles")).toBeTruthy();
+    expect(confetti()).toBeTruthy();
     await advance(FULL.celebrateMs);
     expect(phase(container)).toBe("done");
-    expect(screen.queryByTestId("sparkles")).toBeNull();
+    expect(confetti()).toBeNull();
   });
 
   it.each([
@@ -216,15 +224,15 @@ describe("F1-3 AC14: no second reveal", () => {
 });
 
 describe("F1-3 AC15: reduced motion", () => {
-  it("fades in for 200ms, with no sparkles", async () => {
+  it("fades in for 200ms, with no confetti", async () => {
     reduceMotion();
     const { container } = await readyCard();
     fireEvent.click(flipButton() as HTMLElement);
-    expect(screen.queryByTestId("sparkles")).toBeNull();
+    expect(confetti()).toBeNull();
     await advance(199);
     expect(phase(container)).toBe("revealing");
     await advance(1);
-    expect(screen.queryByTestId("sparkles")).toBeNull();
+    expect(confetti()).toBeNull();
     await advance(0);
     expect(phase(container)).toBe("done");
   });
@@ -266,9 +274,9 @@ describe("F1-3b: the build-up, the flash, the house colour", () => {
 
   it("the house colour arrives with the flash, and the build-up is gone", async () => {
     const { container } = await readyCard();
-    fireEvent.click(flipButton() as HTMLElement);
+    await toHush();
     expect(house(container)).toBeNull();
-    await advance(FULL.buildUpMs);
+    await advance(FULL.hushMs);
     expect(house(container)).toBe("Foxwit");
     expect(flash()).toBeTruthy();
     expect(buildUp()).toBeNull();
@@ -278,7 +286,7 @@ describe("F1-3b: the build-up, the flash, the house colour", () => {
     const { container } = await readyCard();
     const seen = new Set<Element>();
     fireEvent.click(flipButton() as HTMLElement);
-    for (let ms = 0; ms <= 5000; ms += 50) {
+    for (let ms = 0; ms <= 9000; ms += 50) {
       for (const node of screen.queryAllByTestId("flash")) seen.add(node);
       await advance(50);
     }
@@ -334,9 +342,8 @@ describe("F1-3b: the build-up, the flash, the house colour", () => {
   });
 });
 
-describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", () => {
+describe("F1-3c: the splash, the stamped name, the buzz", () => {
   const splash = () => screen.queryByTestId("splash");
-  const circle = () => screen.queryByTestId("spin-circle");
   const heading = () => screen.getByRole("heading", { level: 1, name: "INTJ" });
   const letters = () => [...heading().querySelectorAll<HTMLElement>("[data-letter]")];
   const nameState = () => heading().getAttribute("data-name");
@@ -357,9 +364,9 @@ describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", (
 
   it("the house colour spreads from the centre at the flash, instead of switching the page at once", async () => {
     const { container } = await readyCard();
-    fireEvent.click(flipButton() as HTMLElement);
+    await toHush();
     expect(splash()).toBeNull();
-    await advance(FULL.buildUpMs);
+    await advance(FULL.hushMs);
     const page = splash()?.parentElement as HTMLElement;
     expect(page.getAttribute("data-house")).toBe("Foxwit");
     // The page itself stays on the night colour; only the growing circle carries the house colour.
@@ -382,7 +389,7 @@ describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", (
     expect(nameState()).toBe("stamping");
     expect(letters().map((l) => l.textContent)).toEqual(["I", "N", "T", "J"]);
     expect(letters().map((l) => l.style.animationDelay)).toEqual(
-      [0, 1, 2, 3].map((i) => `calc(var(--reveal-stamp-step) * ${i})`),
+      [0, 1, 2, 3].map((i) => `calc(var(--reveal-stamp-delay) + var(--reveal-stamp-step) * ${i})`),
     );
     await advance(FULL.celebrateMs);
     expect(nameState()).toBe("shown");
@@ -424,32 +431,19 @@ describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", (
     expect(nameState()).toBe("shown");
     expect(heading().textContent).toBe("INTJ");
     expect(splash()).toBeNull();
-    expect(circle()).toBeNull();
+    expect(confetti()).toBeNull();
     expect(house(container)).toBe("Foxwit");
-  });
-
-  it("turns the magic circle over the picture while it celebrates, with sparkles in the house colour", async () => {
-    await readyCard();
-    await flip();
-    expect(circle()).toBeNull();
-    await advance(REVEALING_MS);
-    expect(circle()?.closest("article")).toBeTruthy();
-    const stars = [...screen.getByTestId("sparkles").querySelectorAll("svg")];
-    expect(stars.length).toBeGreaterThan(0);
-    for (const star of stars) expect(star.getAttribute("class")).toContain("fill-(--color-house)");
-    await advance(FULL.celebrateMs);
-    expect(circle()).toBeNull();
   });
 
   it("buzzes once, at the flash", async () => {
     const vibrate = stubVibrate();
     await readyCard();
-    fireEvent.click(flipButton() as HTMLElement);
-    await advance(FULL.buildUpMs - 1);
+    await toHush();
+    await advance(FULL.hushMs - 1);
     expect(vibrate).not.toHaveBeenCalled();
     await advance(1);
     expect(vibrate.mock.calls).toEqual([[40]]);
-    await advance(5000);
+    await advance(9000);
     expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
@@ -473,7 +467,7 @@ describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", (
     expect(phase(container)).toBe("celebrating");
   });
 
-  it("with reduced motion: no splash, no stamp, no circle, no buzz", async () => {
+  it("with reduced motion: no splash, no stamp, no buzz", async () => {
     reduceMotion();
     const vibrate = stubVibrate();
     const { container } = await readyCard();
@@ -482,10 +476,157 @@ describe("F1-3c: the splash, the stamped name, the spinning circle, the buzz", (
       expect(nameState()).toBe("shown");
       expect(splash()).toBeNull();
       expect(screen.queryByTestId("wave")).toBeNull();
-      expect(circle()).toBeNull();
       await advance(10);
     }
     expect(phase(container)).toBe("done");
     expect(vibrate).not.toHaveBeenCalled();
+  });
+});
+
+describe("F1-3d: the bigger reveal (AC23, AC25, AC26, Must never)", () => {
+  const heading = () => screen.getByRole("heading", { level: 1, name: "INTJ" });
+  const houseLabel = () => screen.getByText("บ้าน Foxwit");
+  const tagline = () => screen.getByText(result.character.tagline);
+  const shake = (container: HTMLElement) => container.querySelector('[class*="reveal-quake"]');
+  const slam = (container: HTMLElement) => container.querySelector('[class*="reveal-slam"]');
+  const afterglow = () => screen.queryByTestId("afterglow");
+
+  /** Every 100ms from the tap to past the end: all the beats of the show fall on a tenth. */
+  async function watch(container: HTMLElement, see: (ms: number) => void, until = 9000) {
+    fireEvent.click(flipButton() as HTMLElement);
+    for (let ms = 0; ms <= until; ms += 100) {
+      see(ms);
+      await advance(100);
+    }
+    expect(phase(container)).toBe("done");
+  }
+
+  it("goes charge, hush, burst at 2.6s, lands at 3.7s, and stops 8s after the tap", async () => {
+    const { container } = await readyCard();
+    const from: Record<string, number> = {};
+    await watch(container, (ms) => {
+      from[phase(container) as string] ??= ms;
+    });
+    expect(from).toEqual({ charging: 0, hushed: 2200, revealing: 2600, celebrating: 3700, done: 8000 });
+  });
+
+  it("goes dark before the burst, and nothing carries a house colour until the burst", async () => {
+    const { container } = await readyCard();
+    let dark = 0;
+    let coloured = -1;
+    await watch(container, (ms) => {
+      if (hush()) dark += 1;
+      // `var(--color-house,fallback)` (the picture frame) is night colour until data-house is set.
+      const painted = '[class*="color-house"]:not([class*="var(--color-house,"])';
+      const colour = house(container) !== null || container.querySelector(painted) !== null;
+      if (colour && coloured < 0) coloured = ms;
+    });
+    expect(dark).toBe(FULL.hushMs / 100);
+    expect(coloured).toBe(2600);
+  });
+
+  it("shakes at the burst and again as the card lands", async () => {
+    const { container } = await readyCard();
+    await toHush();
+    expect(shake(container)).toBeNull();
+    await advance(FULL.hushMs);
+    expect(shake(container)).toBeTruthy();
+    expect(slam(container)).toBeNull();
+    await advance(REVEALING_MS);
+    expect(slam(container)).toBeTruthy();
+    await advance(FULL.celebrateMs);
+    expect(shake(container)).toBeNull();
+    expect(slam(container)).toBeNull();
+  });
+
+  it("brings the house and tagline in after the name has been stamped", async () => {
+    await readyCard();
+    await flip();
+    for (const line of [houseLabel(), tagline()]) expect(line.className).toContain("opacity-0");
+    await advance(REVEALING_MS);
+    for (const line of [houseLabel(), tagline()]) expect(line.className).toContain("reveal-follow");
+    await advance(FULL.celebrateMs);
+    for (const line of [houseLabel(), tagline()]) expect(line.className).not.toMatch(/opacity-0|reveal-follow/);
+  });
+
+  it("celebrates with one round of confetti that never blocks a tap", async () => {
+    const { container } = await readyCard();
+    const rounds = new Set<Element>();
+    await watch(container, () => {
+      const round = confetti();
+      if (round) {
+        rounds.add(round);
+        expect(round.className).toContain("pointer-events-none");
+      }
+    });
+    expect(rounds.size).toBe(1);
+    expect(confetti()).toBeNull();
+  });
+
+  it("leaves a still glow and burst behind the card once it has stopped", async () => {
+    await readyCard();
+    await flip();
+    await advance(REVEALING_MS);
+    await advance(FULL.celebrateMs);
+    expect(afterglow()).toBeTruthy();
+    expect(afterglow()?.innerHTML).not.toContain("animate-");
+    cleanup();
+    renderScreen();
+    await advance(0);
+    expect(afterglow()).toBeNull();
+  });
+
+  const inputs: [string, (el: Element) => void][] = [
+    ["a tap", (el) => fireEvent.click(el)],
+    ["Escape", () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })],
+    ["Enter", () => fireEvent.keyDown(document.activeElement as Element, { key: "Enter" })],
+    ["Space", () => fireEvent.keyDown(document.activeElement as Element, { key: " " })],
+  ];
+  const beats: [string, () => Promise<void>][] = [
+    ["in the hush", toHush],
+    [
+      "in the celebration",
+      async () => {
+        await flip();
+        await advance(REVEALING_MS);
+        await advance(1000);
+      },
+    ],
+  ];
+
+  describe.each(beats)("a skip %s", (_beat, goThere) => {
+    it.each(inputs)("on %s shows the whole result at once, and it stays", async (_name, skip) => {
+      const { container } = await readyCard();
+      await goThere();
+      skip(card(container));
+      for (const wait of [0, 9000]) {
+        await advance(wait);
+        expect(phase(container)).toBe("done");
+        expect(heading().getAttribute("data-name")).toBe("shown");
+        expect(heading().textContent).toBe("INTJ");
+        expect(houseLabel().className).not.toContain("opacity-0");
+        expect(tagline().className).not.toContain("opacity-0");
+        expect(house(container)).toBe("Foxwit");
+        expect(confetti()).toBeNull();
+        expect(hush()).toBeNull();
+      }
+      expect(typeHeading()?.closest("[tabindex='-1']")).toBe(document.activeElement);
+    });
+  });
+
+  it("with reduced motion: no charge, hush, flash, shake, spin or confetti at any moment", async () => {
+    reduceMotion();
+    const { container } = await readyCard();
+    await watch(
+      container,
+      () => {
+        expect(["charging", "hushed"]).not.toContain(phase(container));
+        for (const part of [buildUp(), hush(), flash(), confetti(), shake(container), slam(container)]) {
+          expect(part).toBeNull();
+        }
+        expect(container.querySelector('[class*="reveal-card"]')).toBeNull();
+      },
+      600,
+    );
   });
 });

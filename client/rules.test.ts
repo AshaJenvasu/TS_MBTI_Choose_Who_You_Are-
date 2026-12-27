@@ -201,8 +201,24 @@ describe("rule: every reveal animation gets its variables and its keyframes", ()
     const flash = css.match(/@keyframes reveal-flash \{([\s\S]*?)\r?\n\}/)?.[1] ?? "";
     const peaks = [...flash.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => Number(m[1])).filter((o) => o > 0);
     expect(peaks).toHaveLength(1);
-    expect(peaks[0]).toBeLessThanOrEqual(0.6);
+    expect(peaks[0]).toBeLessThanOrEqual(0.55);
     expect(sources).not.toMatch(/reveal-flash_[^\]]*(infinite|_\d+_)/);
+  });
+
+  // F1-3d Must never: no light of the show is more solid than the flash may be.
+  it.each(["reveal-flash", "reveal-core", "reveal-squeeze", "reveal-burst", "reveal-wave", "reveal-halo"])(
+    "the light of %s stays at 0.55 or less",
+    (name) => {
+      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\r?\\n\\}`))?.[1] ?? "";
+      const opacities = [...body.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => Number(m[1]));
+      expect(opacities.length).toBeGreaterThan(0);
+      expect(Math.max(...opacities)).toBeLessThanOrEqual(0.55);
+    },
+  );
+
+  // F1-3d AC23: the celebration plays one round and stops.
+  it("no reveal animation loops", () => {
+    expect(sources).not.toMatch(/animate-\[reveal-[^\]]*(infinite|_\d+_)/);
   });
 });
 

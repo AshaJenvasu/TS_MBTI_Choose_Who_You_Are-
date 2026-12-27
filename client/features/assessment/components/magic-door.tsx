@@ -11,16 +11,16 @@ const arch = (side: number, bottom: number) =>
 const DOORWAY = arch(28, 424);
 
 /** A four-pointed star around (0, 0). */
-const star = (size: number) => {
+export const star = (size: number) => {
   const waist = size * 0.17;
   return `M0 ${-size}L${waist} ${-waist} ${size} 0 ${waist} ${waist} 0 ${size} ${-waist} ${waist} ${-size} 0 ${-waist} ${-waist}Z`;
 };
 
-const turns = (count: number) => Array.from({ length: count }, (_, i) => (i * 360) / count);
+export const turns = (count: number) => Array.from({ length: count }, (_, i) => (i * 360) / count);
 
-const RUNES = ["M0-6V6M-4-2 4 2", "M-4-6 0 6 4-6", "M-4 6V-6L4 6V-6", "M0-6V6M0-6 4 0 0 1", "M0-6 4 0 0 6-4 0Z"];
+export const RUNES = ["M0-6V6M-4-2 4 2", "M-4-6 0 6 4-6", "M-4 6V-6L4 6V-6", "M0-6V6M0-6 4 0 0 1", "M0-6 4 0 0 6-4 0Z"];
 
-const LINES = turns(36).map((turn, i) => ({
+export const LINES = turns(36).map((turn, i) => ({
   turn: turn + ((i * 7) % 5),
   from: 105 + ((i * 37) % 60),
   length: 70 + ((i * 53) % 60),
