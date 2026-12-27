@@ -630,3 +630,92 @@ describe("F1-3d: the bigger reveal (AC23, AC25, AC26, Must never)", () => {
     );
   });
 });
+
+describe("F1-3d: the skip button (approved after AC25; docs/design/reveal-r1.html)", () => {
+  const skipButton = () => screen.queryByRole("button", { name: "ข้าม ›" });
+  const beats: [string, () => Promise<void>][] = [
+    ["charging", async () => void fireEvent.click(flipButton() as HTMLElement)],
+    ["hushed", toHush],
+    ["revealing", flip],
+    [
+      "celebrating",
+      async () => {
+        await flip();
+        await advance(REVEALING_MS);
+      },
+    ],
+  ];
+
+  /** A real browser gives a button the focus when it is pressed; fireEvent does not. */
+  function press(button: HTMLElement) {
+    act(() => button.focus());
+    fireEvent.click(button);
+  }
+
+  function expectWholeResult(container: HTMLElement) {
+    expect(phase(container)).toBe("done");
+    const heading = screen.getByRole("heading", { level: 1, name: "INTJ" });
+    expect(heading.getAttribute("data-name")).toBe("shown");
+    expect(screen.getByText("บ้าน Foxwit").className).not.toContain("opacity-0");
+    expect(screen.getByText(result.character.tagline).className).not.toContain("opacity-0");
+    expect(house(container)).toBe("Foxwit");
+    expect(screen.queryByTestId("confetti")).toBeNull();
+    expect(heading.closest("[tabindex='-1']")).toBe(document.activeElement);
+    expect(skipButton()).toBeNull();
+  }
+
+  it("is not there before the tap", async () => {
+    await readyCard();
+    expect(skipButton()).toBeNull();
+  });
+
+  it.each(beats)("is there while %s, and pressing it shows the whole result for good", async (name, goThere) => {
+    const { container } = await readyCard();
+    await goThere();
+    expect(phase(container)).toBe(name);
+    press(skipButton() as HTMLElement);
+    expectWholeResult(container);
+    await advance(9000);
+    expectWholeResult(container);
+  });
+
+  it.each(["Enter", " ", "Escape"])("skips on the key %j while the focus is on it", async (key) => {
+    const { container } = await readyCard();
+    await toHush();
+    const button = skipButton() as HTMLElement;
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key });
+    expectWholeResult(container);
+  });
+
+  it("gives a target of at least 44px", async () => {
+    await readyCard();
+    await toHush();
+    // jsdom has no layout: the shared Button's size classes stand for 48px high and 44px wide.
+    expect(skipButton()?.className).toContain("min-h-12");
+    expect(skipButton()?.className).toContain("min-w-11");
+  });
+
+  it("goes away by itself when the show ends", async () => {
+    const { container } = await readyCard();
+    await flip();
+    await advance(REVEALING_MS);
+    await advance(FULL.celebrateMs);
+    expect(phase(container)).toBe("done");
+    expect(skipButton()).toBeNull();
+  });
+
+  it("is not there with reduced motion (no show to skip) or when the page is opened again", async () => {
+    reduceMotion();
+    const first = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    for (let ms = 0; ms <= 400; ms += 10) {
+      expect(skipButton()).toBeNull();
+      await advance(10);
+    }
+    first.unmount();
+    renderScreen();
+    await advance(0);
+    expect(skipButton()).toBeNull();
+  });
+});

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { type MotionMode, REVEAL_SHOW, type RevealPhase } from "@/features/assessment/hooks/reveal-phase";
 import { SKIP_KEYS } from "@/features/assessment/hooks/show-control";
+import { Button } from "@/shared/ui/button";
 import { CARD_FRAME } from "./result-card";
 import { Afterglow, BuildUp, CardSeal, Confetti, CoreLight, LandingRing, Shards } from "./reveal-effects";
 
@@ -36,19 +37,26 @@ export function RevealCard({ phase, motion, revealed, onFlip, onSkip, children }
     if (phase === "revealing" || skippedInBuildUp) front.current?.focus({ preventScroll: true });
   }, [phase]);
 
+  // The focus may be on the skip button, which leaves with the show: it is taken back first, so
+  // that the effect above can hand it on to the result.
+  const skip = () => {
+    root.current?.focus({ preventScroll: true });
+    onSkip();
+  };
+
   return (
     <div
       ref={root}
       tabIndex={-1}
       data-reveal={phase}
       className="relative outline-none!"
-      onClick={playing ? onSkip : undefined}
+      onClick={playing ? skip : undefined}
       onKeyDown={
         playing
           ? (event) => {
               if (!SKIP_KEYS.has(event.key) || event.repeat) return;
               event.preventDefault();
-              onSkip();
+              skip();
             }
           : undefined
       }
@@ -56,6 +64,14 @@ export function RevealCard({ phase, motion, revealed, onFlip, onSkip, children }
       <p role="status" className="sr-only">
         {phase === "waiting" ? "กำลังคัดบ้านให้คุณ…" : phase === "ready" ? "ไพ่พร้อมแล้ว" : ""}
       </p>
+      {/* No handler of its own: the tap and the keys reach the box around it. Not with reduced
+          motion, which has no show to skip. */}
+      {playing && full && (
+        // Its own ground: it has to be read over the dark, the flash and the card.
+        <span className="fixed top-3 right-3 z-30 rounded-field bg-base-100">
+          <Button variant="secondary">ข้าม ›</Button>
+        </span>
+      )}
       {revealed && faceUp && (phase === "celebrating" || phase === "done") && (
         <Afterglow rising={full && phase === "celebrating"} />
       )}
