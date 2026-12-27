@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchQuestions, QuestionsFetchError } from "./questions";
+import { fakeTimeoutSignal, hangingFetch } from "./testing/hanging-request";
 
 // fetch is faked: no backend, no network.
 function stubFetch(impl: () => Promise<Response>) {
@@ -109,5 +110,25 @@ describe("fetchQuestions", () => {
     const err = await failureOf(fetchQuestions());
     expect(err.kind).toBe("network");
     expect(err.status).toBeUndefined();
+  });
+});
+
+describe("a request the server never answers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("ends at 15s as the same failure as no answer at all", async () => {
+    vi.useFakeTimers();
+    fakeTimeoutSignal();
+    vi.stubGlobal("fetch", hangingFetch());
+    const failed = vi.fn();
+    void fetchQuestions().catch(failed);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed.mock.calls[0]?.[0]).toMatchObject({ name: "QuestionsFetchError", kind: "network" });
   });
 });

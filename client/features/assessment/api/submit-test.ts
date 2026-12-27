@@ -2,6 +2,7 @@ import {
   type SubmitAnswer,
   SubmitTestResponse,
 } from "@/features/assessment/schemas/submit-test.schema";
+import { REQUEST_TIMEOUT_MS } from "./request-timeout";
 
 /** Why the send failed: no answer at all, a non-2xx answer, or a 2xx body of the wrong shape. */
 export class SubmitFetchError extends Error {
@@ -26,6 +27,7 @@ export async function submitAnswers(answers: readonly SubmitAnswer[]): Promise<S
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ answers }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
     throw new SubmitFetchError("network", "Could not reach the server");

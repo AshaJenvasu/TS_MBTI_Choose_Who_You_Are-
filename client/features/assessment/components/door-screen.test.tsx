@@ -199,7 +199,7 @@ describe("F1-4: the quiz follows the door without a gap", () => {
   it("loads the quiz page and its questions while the door is still up", () => {
     render(<DoorScreen />);
     expect(prefetch).toHaveBeenCalledWith("/quiz");
-    expect(fetchSpy).toHaveBeenCalledWith("/api/questions");
+    expect(fetchSpy).toHaveBeenCalledWith("/api/questions", { signal: expect.any(AbortSignal) });
   });
 
   it("leaves a plain dark page once the reader is in, with no hall standing still", () => {
@@ -208,5 +208,19 @@ describe("F1-4: the quiz follows the door without a gap", () => {
     advance(SHOW_MS);
     expect(phase()).toBe("entered");
     expect(screen.queryByTestId("hall-arches")).toBeNull();
+  });
+});
+
+describe("F1-4 AC16/AC17: a press before the page is live", () => {
+  it.each([
+    ["คลายผนึก", openButton],
+    ["ข้าม", skipButton],
+  ])("%s leads to /quiz by the browser alone, and once live the script takes the press", (_name, button) => {
+    render(<DoorScreen />);
+    const pressed = button();
+    expect(pressed.type).toBe("submit");
+    expect(pressed.form?.getAttribute("action")).toBe("/quiz");
+    // false: the default is prevented, so the browser does not leave on its own as well.
+    expect(fireEvent.click(pressed)).toBe(false);
   });
 });

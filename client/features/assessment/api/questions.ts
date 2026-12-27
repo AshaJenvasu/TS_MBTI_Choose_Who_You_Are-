@@ -1,4 +1,5 @@
 import { QuestionsResponse } from "@/features/assessment/schemas/list-questions.schema";
+import { REQUEST_TIMEOUT_MS } from "./request-timeout";
 
 /** Why the request failed: no answer at all, a non-2xx answer, or a 2xx body of the wrong shape. */
 export class QuestionsFetchError extends Error {
@@ -18,7 +19,7 @@ const QUESTIONS_PATH = "/api/questions";
 export async function fetchQuestions(): Promise<QuestionsResponse> {
   let res: Response;
   try {
-    res = await fetch(QUESTIONS_PATH);
+    res = await fetch(QUESTIONS_PATH, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch {
     throw new QuestionsFetchError("network", "Could not reach the server");
   }

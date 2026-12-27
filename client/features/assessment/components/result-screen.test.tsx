@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeTimeoutSignal, hangingFetch } from "@/features/assessment/api/testing/hanging-request";
 import { guestTokenKey } from "@/features/assessment/hooks/guest-token-storage";
 import { ResultScreen } from "./result-screen";
 
@@ -278,5 +279,27 @@ describe("pair-reasons ticket 1: why each group of pairs is so", () => {
     }
     expect(document.querySelector("details")).toBeNull();
     expect(screen.getByText("ความเข้ากันนี้ตามความนิยมในชุมชน MBTI")).toBeTruthy();
+  });
+});
+
+describe("ResultScreen AC11: a result that never comes", () => {
+  afterEach(() => vi.useRealTimers());
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("shows the same error at 15s, and retry gets the result", async () => {
+    vi.useFakeTimers();
+    fakeTimeoutSignal();
+    vi.stubGlobal("fetch", hangingFetch());
+    renderScreen();
+    await advance(14_999);
+    expect(screen.getByRole("status").textContent).toMatch(/กำลังโหลดผล/);
+    await advance(1);
+    await advance(10);
+    expect(screen.getByRole("alert").textContent).toMatch(/โหลดผลไม่สำเร็จ/);
+
+    stub(() => Promise.resolve(json(result)));
+    fireEvent.click(screen.getByRole("button", { name: "ลองใหม่" }));
+    await advance(10);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("INTJ");
   });
 });

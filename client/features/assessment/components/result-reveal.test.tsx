@@ -719,3 +719,61 @@ describe("F1-3d: the skip button (approved after AC25; docs/design/reveal-r1.htm
     expect(skipButton()).toBeNull();
   });
 });
+
+describe("AC25: a double tap on the card does not skip the show it started", () => {
+  /** The tap that flips, then a second one on the card. */
+  async function secondTap(after: number, detail: number) {
+    const view = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    await advance(after);
+    fireEvent.click(card(view.container), { detail });
+    return view;
+  }
+
+  // iOS Safari counts every tap as the first one (WebKit bug 298652).
+  it.each([150, 399])("a tap %ims after the flip does not skip, whatever it counts", async (after) => {
+    const { container } = await secondTap(after, 1);
+    expect(phase(container)).toBe("charging");
+  });
+
+  // A mouse double click may be slower than 400ms; the browser still counts it as one.
+  it("the second half of a slow double click does not skip", async () => {
+    const { container } = await secondTap(450, 2);
+    expect(phase(container)).toBe("charging");
+  });
+
+  it("one tap from 400ms on skips", async () => {
+    const { container } = await secondTap(400, 1);
+    expect(phase(container)).toBe("done");
+  });
+
+  it.each([1, 2])("the skip button works at once, also as press number %i", async (detail) => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "ข้าม ›" }), { detail });
+    expect(phase(container)).toBe("done");
+  });
+});
+
+describe("AC25: the skip keys with the focus outside the card", () => {
+  it.each(["Enter", " ", "Escape"])("skips on the key %j after the focus left the card", async (key) => {
+    const { container } = await readyCard();
+    fireEvent.click(flipButton() as HTMLElement);
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    // false: the key is taken, so it does not also scroll the page.
+    expect(fireEvent.keyDown(document.body, { key })).toBe(false);
+    expect(phase(container)).toBe("done");
+    expect(typeHeading()?.closest("[tabindex='-1']")).toBe(document.activeElement);
+  });
+
+  it("leaves the keys alone before the show and after it", async () => {
+    await readyCard();
+    expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+    await flip();
+    await advance(REVEALING_MS);
+    await advance(FULL.celebrateMs);
+    expect(screen.queryByRole("button", { name: "ข้าม ›" })).toBeNull();
+    expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+  });
+});

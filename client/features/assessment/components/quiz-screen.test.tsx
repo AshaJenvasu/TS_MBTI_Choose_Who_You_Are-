@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeTimeoutSignal, hangingFetch } from "@/features/assessment/api/testing/hanging-request";
 import { DRAFT_STORAGE_KEY } from "@/features/assessment/schemas/draft-answers.schema";
 import { QuizScreen } from "./quiz-screen";
 
@@ -428,5 +429,27 @@ describe("QuizScreen: a draft that cannot be used (AC19)", () => {
     await ready();
     answer(5);
     expect(screen.getByText("ตอบแล้ว 1/36")).toBeTruthy();
+  });
+});
+
+describe("QuizScreen: questions that never come (AC2)", () => {
+  afterEach(() => vi.useRealTimers());
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("shows the same error at 15s, and retry gets the quiz", async () => {
+    vi.useFakeTimers();
+    fakeTimeoutSignal();
+    vi.stubGlobal("fetch", hangingFetch());
+    renderScreen();
+    await advance(14_999);
+    expect(screen.getByRole("status").textContent).toMatch(/กำลังโหลดคำถาม/);
+    await advance(1);
+    await advance(10);
+    expect(screen.getByRole("alert").textContent).toMatch(/โหลดคำถามไม่สำเร็จ/);
+
+    stubQuestions();
+    fireEvent.click(screen.getByRole("button", { name: "ลองใหม่" }));
+    await advance(10);
+    expect(screen.getByRole("radiogroup")).toBeTruthy();
   });
 });

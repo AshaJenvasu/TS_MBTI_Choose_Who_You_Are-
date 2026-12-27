@@ -19,6 +19,12 @@ export function DoorScreen() {
     router.prefetch("/quiz");
     void queryClient.prefetchQuery(questionsQuery);
   }, [router, queryClient]);
+  // Both buttons submit a form to the quiz, so a press before the page is live still gets there.
+  // Once it is live the script takes the press.
+  const press = (run: () => void) => (event: React.MouseEvent) => {
+    event.preventDefault();
+    run();
+  };
   // Hidden, not removed: the door must not move when the words around it go.
   const words = `transition-[opacity,visibility] duration-200 ${idle ? "" : "invisible opacity-0"}`;
 
@@ -39,20 +45,22 @@ export function DoorScreen() {
     >
       {phase !== "entered" && (
         // Its own ground: the light of the hall passes behind the button.
-        <div className="relative z-20 flex w-full justify-end">
+        <form action="/quiz" className="relative z-20 flex w-full justify-end">
           <span className="rounded-field bg-base-100">
-            <Button variant="secondary" onClick={enter}>
+            <Button type="submit" variant="secondary" onClick={press(enter)}>
               ข้าม
             </Button>
           </span>
-        </div>
+        </form>
       )}
       <h1 className={`font-heading text-h1 font-bold ${words}`}>โรงเรียนเวทมนตร์</h1>
       <MagicDoor phase={phase} />
-      <div inert={!idle} className={`flex w-full flex-col gap-3 ${words}`}>
+      <form action="/quiz" inert={!idle} className={`flex w-full flex-col gap-3 ${words}`}>
         <p className="text-muted">ผนึกจะคลายเมื่อคุณพร้อม</p>
-        <Button onClick={open}>คลายผนึก</Button>
-      </div>
+        <Button type="submit" onClick={press(open)}>
+          คลายผนึก
+        </Button>
+      </form>
     </main>
   );
 }

@@ -25,7 +25,7 @@ const sendButton = (page: Page) => page.getByRole("button", { name: "ส่ง�
 const cardBack = (page: Page) => page.getByRole("button", { name: "แตะเพื่อพลิกไพ่" });
 const skipShow = (page: Page) => page.getByRole("button", { name: "ข้าม ›" });
 
-/** The door loads the questions once it is live: a press before that would be lost. */
+/** The door loads the questions once it is live: a press before that leaves at once, with no show. */
 async function openDoorPage(page: Page) {
   const live = page.waitForResponse((response) => questionsPath(new URL(response.url())));
   await page.goto("/");
@@ -86,8 +86,27 @@ async function expectShown(page: Page, result: GetResultResponse) {
   }
 }
 
-const noSidewaysScroll = async (page: Page) =>
+/**
+ * What sticks out of the screen, also where a parent cuts it off (`overflow-x-clip`), which
+ * `scrollWidth` cannot see. Decoration (aria-hidden) is allowed to be wider than the screen.
+ */
+const outsideTheScreen = (page: Page) =>
+  page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    return [...document.body.querySelectorAll("*")]
+      .filter((element) => !element.closest('[aria-hidden="true"]'))
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        // Half a pixel of rounding is not an overflow.
+        return box.width > 0 && (box.left < -0.5 || box.right > width + 0.5);
+      })
+      .map((element) => `${element.tagName.toLowerCase()} ${element.getAttribute("class") ?? ""}`);
+  });
+
+async function noSidewaysScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(await outsideTheScreen(page)).toEqual([]);
+}
 
 test("door to result: answer, send, open the card, and the result stays after a reload", async ({
   page,
@@ -324,5 +343,33 @@ test("AC5: the design page shows the buttons in their states", async ({ page }) 
   await page.goto("/design");
   for (const name of ["ปกติ", "ปิดใช้งาน", "กำลังส่ง"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(2);
+  }
+});
+
+test("AC4: the 360px check sees a box that the result page cuts off", async ({ page }) => {
+  await page.goto("/result/00000000-0000-4000-8000-000000000000");
+  await expect(notice(page, "ไม่พบผลนี้")).toBeVisible();
+  await noSidewaysScroll(page);
+
+  await page.evaluate(() => {
+    const wide = document.createElement("div");
+    wide.className = "too-wide";
+    wide.style.width = "900px";
+    wide.style.height = "10px";
+    document.querySelector("main")?.appendChild(wide);
+  });
+
+  await expect(noSidewaysScroll(page)).rejects.toThrow("too-wide");
+});
+
+test.describe("before the page is live (no script has run)", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const name of ["คลายผนึก", "ข้าม"]) {
+    test(`AC16, AC17: a press on "${name}" still leads to the quiz`, async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name, exact: true }).click();
+      await expect(page).toHaveURL(/\/quiz\??$/);
+    });
   }
 });

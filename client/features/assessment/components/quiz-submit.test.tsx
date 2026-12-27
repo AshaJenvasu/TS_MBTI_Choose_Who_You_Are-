@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeTimeoutSignal, hangingFetch } from "@/features/assessment/api/testing/hanging-request";
 import { DRAFT_STORAGE_KEY } from "@/features/assessment/schemas/draft-answers.schema";
 import { guestTokenKey } from "@/features/assessment/hooks/guest-token-storage";
 import { takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
@@ -260,5 +261,42 @@ describe("F1-2: the error must be in view for a reader who pressed send at the b
     fireEvent.click(submitButton());
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
+describe("F1-2 AC8: a send the server never answers", () => {
+  afterEach(() => vi.useRealTimers());
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("fails at 15s like any other send, keeps the answers, and can be sent again", async () => {
+    const hanging = hangingFetch();
+    const outcomes: ((url: string, init?: RequestInit) => Promise<Response>)[] = [
+      hanging,
+      () => Promise.resolve(created()),
+    ];
+    stubApi(() => Promise.reject(new Error("the sends are answered below")));
+    const answering = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/api/test/submit"
+        ? (outcomes.shift() as (url: string, init?: RequestInit) => Promise<Response>)(url, init)
+        : answering(url, init),
+    );
+    await answerAll();
+    // Only now: the helpers above wait on the real clock.
+    vi.useFakeTimers();
+    fakeTimeoutSignal();
+    fireEvent.click(submitButton());
+    await advance(14_999);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submitButton().getAttribute("aria-busy")).toBe("true");
+    await advance(1);
+    await advance(10);
+    expect(screen.getByRole("alert").textContent).toMatch(/ส่งคำตอบไม่สำเร็จ/);
+    expect(screen.getByText("ตอบแล้ว 36/36")).toBeTruthy();
+    expect(submitButton().getAttribute("aria-busy")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "ส่งอีกครั้ง" }));
+    await advance(10);
+    expect(push).toHaveBeenCalledWith(`/result/${RESULT_ID}`);
   });
 });

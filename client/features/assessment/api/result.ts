@@ -1,6 +1,7 @@
 import {
   GetResultResponse,
 } from "@/features/assessment/schemas/get-result.schema";
+import { REQUEST_TIMEOUT_MS } from "./request-timeout";
 
 /**
  * `not-found`: the server says this reader cannot see this result (wrong or missing token, no such
@@ -28,6 +29,7 @@ export async function fetchResult(
   try {
     res = await fetch(`/api/results/${encodeURIComponent(resultId)}`, {
       headers: guestToken ? { "X-Guest-Token": guestToken } : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
     throw new ResultFetchError("unavailable", "Could not reach the server");

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchResult } from "./result";
+import { fakeTimeoutSignal, hangingFetch } from "./testing/hanging-request";
 
 const RESULT_ID = "7b1f3c0e-5d0a-4c53-9a39-0a3c2b8d1e11";
 const TOKEN = "0c2a2b74-6bd6-4c0e-a4a2-6f2e4d3b9d10";
@@ -86,5 +87,25 @@ describe("fetchResult", () => {
   ])("is 'unavailable' on %s (the reader can try again)", async (_name, response) => {
     stub(response);
     await expect(fetchResult(RESULT_ID, TOKEN)).rejects.toMatchObject({ kind: "unavailable" });
+  });
+});
+
+describe("a request the server never answers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("ends at 15s as the same failure as no answer at all", async () => {
+    vi.useFakeTimers();
+    fakeTimeoutSignal();
+    vi.stubGlobal("fetch", hangingFetch());
+    const failed = vi.fn();
+    void fetchResult(RESULT_ID, TOKEN).catch(failed);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed.mock.calls[0]?.[0]).toMatchObject({ name: "ResultFetchError", kind: "unavailable" });
   });
 });

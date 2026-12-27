@@ -101,3 +101,6 @@ export function revealStyle(timing: RevealTiming): Record<RevealVariable, string
 }
 
 export const IMAGE_WAIT_MS = 3000;
+
+/** From the flip: taps this close to it are the rest of a double tap, not a skip. */
+export const TAP_GUARD_MS = 400;
