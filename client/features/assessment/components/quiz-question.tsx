@@ -9,6 +9,8 @@ type QuizQuestionProps = {
   onAdvance?: () => void;
   /** Focus the heading on mount: the reader came here by a pick, not by a button. */
   focusHeading?: boolean;
+  /** The answers are being sent: they cannot be changed. */
+  disabled?: boolean;
 };
 
 const ADVANCE_DELAY_MS = 350;
@@ -33,7 +35,14 @@ function Star() {
 // an arrow key moves through the group: that is browsing, and it stops a waiting pick. Enter, and
 // Space on a radio that is already checked, send no click, so the keys are picks by themselves.
 // The screen keys this component by question, so moving to another question drops the timer.
-export function QuizQuestion({ question, value, onChange, onAdvance, focusHeading }: QuizQuestionProps) {
+export function QuizQuestion({
+  question,
+  value,
+  onChange,
+  onAdvance,
+  focusHeading,
+  disabled,
+}: QuizQuestionProps) {
   const labelId = `question-${question.id}`;
   const leftId = `${labelId}-left`;
   const rightId = `${labelId}-right`;
@@ -99,13 +108,14 @@ export function QuizQuestion({ question, value, onChange, onAdvance, focusHeadin
             return (
               <label
                 key={option.value}
-                className="flex min-h-12 cursor-pointer flex-col items-center rounded-box border-2 border-control px-0.5 pb-2 text-center has-checked:border-ink has-checked:bg-primary has-checked:text-primary-content has-checked:ring-3 has-checked:ring-base-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-checked:has-focus-visible:outline-offset-6"
+                className="flex min-h-12 cursor-pointer has-disabled:cursor-not-allowed flex-col items-center rounded-box border-2 border-control px-0.5 pb-2 text-center has-checked:border-ink has-checked:bg-primary has-checked:text-primary-content has-checked:ring-3 has-checked:ring-base-content has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary has-checked:has-focus-visible:outline-offset-6"
               >
                 <input
                   type="radio"
                   name={`answer-${question.id}`}
                   value={option.value}
                   checked={selected}
+                  disabled={disabled}
                   onChange={() => onChange(option.value)}
                   onClick={() => (browsing.current ? setPicks(0) : pick())}
                   onKeyDown={(event) => {

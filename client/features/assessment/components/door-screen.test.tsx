@@ -105,7 +105,6 @@ describe("F1-4 AC17: skipping", () => {
   });
 
   it.each([
-    ["a tap anywhere", () => fireEvent.click(door())],
     ["the skip button", () => fireEvent.click(skipButton())],
     ["Enter", () => fireEvent.keyDown(document.body, { key: "Enter" })],
     ["Space", () => fireEvent.keyDown(document.body, { key: " " })],
@@ -119,6 +118,32 @@ describe("F1-4 AC17: skipping", () => {
     advance(SHOW_MS);
     expect(push).toHaveBeenCalledTimes(1);
   });
+
+  it("a tap anywhere does not skip in the first 399ms, and does from 400ms on", () => {
+    play();
+    advance(399);
+    fireEvent.click(door(), { detail: 1 });
+    expect(phase()).toBe("playing");
+    advance(1);
+    fireEvent.click(door(), { detail: 1 });
+    expect(push.mock.calls).toEqual([["/quiz"]]);
+    advance(SHOW_MS);
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  // iOS Safari gives detail=1 to both taps of a double tap.
+  it.each([0, 150, 300])(
+    "a second tap %ims after the press, counted as a first one, leaves the show playing to its end",
+    (gap) => {
+      play();
+      advance(gap);
+      fireEvent.click(door(), { detail: 1 });
+      expect(phase()).toBe("playing");
+      expect(push).not.toHaveBeenCalled();
+      advance(SHOW_MS - gap);
+      expect(push.mock.calls).toEqual([["/quiz"]]);
+    },
+  );
 
   it("other keys do not skip", () => {
     play();
@@ -138,6 +163,7 @@ describe("F1-4 AC17: skipping", () => {
 
   it("the second half of a double click does not skip the show it started", () => {
     play();
+    advance(400);
     fireEvent.click(door(), { detail: 2 });
     expect(phase()).toBe("playing");
     fireEvent.click(door(), { detail: 1 });

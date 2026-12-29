@@ -137,16 +137,19 @@ function QuizPlay({ ordered, answers, onAnswer }: QuizPlayProps) {
         question={question}
         value={answers[question.id]}
         onChange={(value) => onAnswer(question.id, value)}
-        onAdvance={index < ordered.length - 1 ? () => go(index + 1, true) : undefined}
+        // The send took the answers as they were: until it fails, no answer and no card changes,
+        // also not by a pick that is still waiting to move on.
+        onAdvance={!sending && index < ordered.length - 1 ? () => go(index + 1, true) : undefined}
         focusHeading={place.byPick}
+        disabled={sending}
       />
       {/* Outside the keyed question, so the region is already there when its words change. */}
       <p aria-live="polite" className="sr-only">
         {place.announcement}
       </p>
       <QuizNav
-        canGoBack={index > 0}
-        canGoNext={index < ordered.length - 1}
+        canGoBack={!sending && index > 0}
+        canGoNext={!sending && index < ordered.length - 1}
         onBack={() => go(index - 1, false)}
         onNext={() => go(index + 1, false)}
         canSubmit={canSubmit(answers, ordered)}

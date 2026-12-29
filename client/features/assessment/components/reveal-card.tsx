@@ -1,13 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import {
-  type MotionMode,
-  REVEAL_SHOW,
-  type RevealPhase,
-  TAP_GUARD_MS,
-} from "@/features/assessment/hooks/reveal-phase";
+import { type MotionMode, REVEAL_SHOW, type RevealPhase } from "@/features/assessment/hooks/reveal-phase";
 import { useSkipKeys } from "@/features/assessment/hooks/use-skip-keys";
+import { useTapSkip } from "@/features/assessment/hooks/use-tap-skip";
 import { Button } from "@/shared/ui/button";
 import { CARD_FRAME } from "./result-card";
 import { Afterglow, BuildUp, CardSeal, Confetti, CoreLight, LandingRing, Shards } from "./reveal-effects";
@@ -42,18 +38,6 @@ export function RevealCard({ phase, motion, revealed, onFlip, onSkip, children }
     if (phase === "revealing" || skippedInBuildUp) front.current?.focus({ preventScroll: true });
   }, [phase]);
 
-  const tapSkips = useRef(false);
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(() => {
-      tapSkips.current = true;
-    }, TAP_GUARD_MS);
-    return () => {
-      clearTimeout(timer);
-      tapSkips.current = false;
-    };
-  }, [playing]);
-
   // The focus may be on the skip button, which leaves with the show: it is taken back first, so
   // that the effect above can hand it on to the result.
   const skip = () => {
@@ -62,6 +46,7 @@ export function RevealCard({ phase, motion, revealed, onFlip, onSkip, children }
   };
 
   useSkipKeys(playing, skip);
+  const tapSkip = useTapSkip(playing, skip);
 
   return (
     <div
@@ -69,15 +54,7 @@ export function RevealCard({ phase, motion, revealed, onFlip, onSkip, children }
       tabIndex={-1}
       data-reveal={phase}
       className="relative outline-none!"
-      // A double tap on the card back must not skip the show it started. The time covers iOS
-      // Safari, which counts every tap as the first; the count covers a slow mouse double click.
-      onClick={
-        playing
-          ? (event) => {
-              if (tapSkips.current && event.detail < 2) skip();
-            }
-          : undefined
-      }
+      onClick={tapSkip}
     >
       <p role="status" className="sr-only">
         {phase === "waiting" ? "กำลังคัดบ้านให้คุณ…" : phase === "ready" ? "ไพ่พร้อมแล้ว" : ""}

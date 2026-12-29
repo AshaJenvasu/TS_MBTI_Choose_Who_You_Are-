@@ -161,6 +161,87 @@ describe("F1-2 AC7: pressing again while it is sending", () => {
   });
 });
 
+describe("while the answers are on their way", () => {
+  const back = () => screen.getByRole("button", { name: "ข้อก่อนหน้า" }) as HTMLButtonElement;
+  const next = () => screen.getByRole("button", { name: "ข้อถัดไป" }) as HTMLButtonElement;
+  const card = () => screen.getByRole("heading", { level: 2 }).textContent;
+  const draft = () => localStorage.getItem(DRAFT_STORAGE_KEY);
+  const unchecked = () => radios().find((radio) => !radio.checked)!;
+  // A click as the reader makes it: none happens on a disabled control. fireEvent.click would
+  // still tick a disabled radio in jsdom.
+  const press = (element: HTMLElement) => act(() => element.click());
+
+  /** One card back from the last, so that both arrows have somewhere to go. */
+  async function beforeLastCard() {
+    await answerAll();
+    fireEvent.click(back());
+    expect(next().disabled).toBe(false);
+  }
+
+  /** A send that waits until the test answers it. */
+  async function sendAndWait() {
+    let finish: (r: Response) => void = () => {};
+    stubApi(() => new Promise<Response>((resolve) => (finish = resolve)));
+    await beforeLastCard();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(submitButton().getAttribute("aria-busy")).toBe("true"));
+    return (response: Response) => act(async () => finish(response));
+  }
+
+  it("no answer can be changed and no other card opened", async () => {
+    await sendAndWait();
+    const before = { card: card(), draft: draft() };
+
+    expect(radios().every((radio) => radio.disabled)).toBe(true);
+    expect([back().disabled, next().disabled]).toEqual([true, true]);
+    const other = unchecked();
+    press(other);
+    press(back());
+    press(next());
+
+    expect(other.checked).toBe(false);
+    expect({ card: card(), draft: draft() }).toEqual(before);
+  });
+
+  it("a pick still waiting to move on does not change the card", async () => {
+    stubApi(() => new Promise<Response>(() => {}));
+    await beforeLastCard();
+    const before = card();
+
+    press(unchecked());
+    fireEvent.click(submitButton());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+
+    expect(card()).toBe(before);
+  });
+
+  it("after a failed send the answers and the cards are free again", async () => {
+    const finish = await sendAndWait();
+    await finish(json({ error: {} }, 500));
+    await screen.findByRole("alert");
+
+    expect(radios().some((radio) => radio.disabled)).toBe(false);
+    expect([back().disabled, next().disabled]).toEqual([false, false]);
+    const before = draft();
+    const other = unchecked();
+    press(other);
+    expect(other.checked).toBe(true);
+    expect(draft()).not.toBe(before);
+  });
+
+  it("stays locked after a success, so the cleared draft does not come back", async () => {
+    const finish = await sendAndWait();
+    await finish(created());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+
+    press(unchecked());
+
+    expect(radios().every((radio) => radio.disabled)).toBe(true);
+    expect([back().disabled, next().disabled]).toEqual([true, true]);
+    expect(draft()).toBeNull();
+  });
+});
+
 describe("F1-2 AC8: a failed send", () => {
   it("says so in words, keeps the answers, and does not try again by itself", async () => {
     const { submitCalls } = stubApi(() => Promise.resolve(json({ error: {} }, 500)));
