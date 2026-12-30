@@ -3,13 +3,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useRef } from "react";
 import { fetchResult, ResultFetchError } from "@/features/assessment/api/result";
 import { browserStorage } from "@/features/assessment/hooks/browser-storage";
 import { readGuestToken } from "@/features/assessment/hooks/guest-token-storage";
 import { REVEAL_SHOW, revealStyle } from "@/features/assessment/hooks/reveal-phase";
 import { useReveal } from "@/features/assessment/hooks/use-reveal";
+import { InviteCard } from "@/features/sharing/components/invite-card";
+import { ShareButton } from "@/features/sharing/components/share-button";
+import { useShareLink } from "@/features/sharing/hooks/use-share-link";
 import { Button } from "@/shared/ui/button";
 import { AxisBreakdown } from "./axis-breakdown";
+import { CharacterImage } from "./character-image";
 import { CompatibilityTypes } from "./compatibility-types";
 import { LoadingStatus } from "./loading-status";
 import { QuizNotice } from "./quiz-notice";
@@ -24,6 +29,13 @@ export function ResultScreen({ resultId }: { resultId: string }) {
     queryFn: () => fetchResult(resultId, readGuestToken(browserStorage(), resultId)),
     retry: false, // the reader has a retry button; silent retries would only look like a hang
   });
+  const share = useShareLink(resultId, () => readGuestToken(browserStorage(), resultId));
+  const shareButton = useRef<HTMLButtonElement>(null);
+  // Not every browser focuses a button that is tapped, so the dialog cannot be left to do this.
+  const closeInvite = () => {
+    share.close();
+    shareButton.current?.focus();
+  };
   const reveal = useReveal(resultId, data !== undefined);
   const { faceUp, playing, name } = REVEAL_SHOW[reveal.phase];
   const full = reveal.motion === "full";
@@ -81,6 +93,26 @@ export function ResultScreen({ resultId }: { resultId: string }) {
         {card}
         {faceUp && (
           <>
+            <div className="flex flex-col gap-4">
+              <ShareButton ref={shareButton} sending={share.state.status === "sending"} onShare={share.share} />
+              {(share.state.status === "failed" || (share.state.status === "sending" && share.state.retry)) && (
+                <QuizNotice
+                  message="สร้างลิงก์ไม่สำเร็จ ลองอีกครั้งนะ"
+                  onRetry={share.share}
+                  retrying={share.state.status === "sending"}
+                />
+              )}
+              {share.state.status === "ready" && (
+                <InviteCard
+                  // Built here, after a press: there is always a `location`.
+                  link={`${location.origin}/share/${share.state.shareToken}`}
+                  mbtiType={data.mbtiType}
+                  house={data.house}
+                  picture={<CharacterImage name={data.character.name} src={data.character.imageUrl} />}
+                  onClose={closeInvite}
+                />
+              )}
+            </div>
             <AxisBreakdown mbtiType={data.mbtiType} breakdown={data.breakdown} />
             <CompatibilityTypes
               goldenPair={data.goldenPair}

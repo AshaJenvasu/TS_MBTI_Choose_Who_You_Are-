@@ -2,7 +2,7 @@ import {
   type SubmitAnswer,
   SubmitTestResponse,
 } from "@/features/assessment/schemas/submit-test.schema";
-import { REQUEST_TIMEOUT_MS } from "./request-timeout";
+import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
 
 /** Why the send failed: no answer at all, a non-2xx answer, or a 2xx body of the wrong shape. */
 export class SubmitFetchError extends Error {

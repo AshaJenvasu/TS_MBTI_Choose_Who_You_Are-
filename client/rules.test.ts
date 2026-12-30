@@ -117,6 +117,34 @@ describe("rule: nothing in the app logs (a guest token must never reach a log)",
   });
 });
 
+describe("rule: features/sharing never imports features/assessment (F4-1)", () => {
+  // The alias and a relative path, static or dynamic. Tests count too.
+  const IMPORTS_ASSESSMENT = /(?:\bfrom|\bimport)\s*\(?\s*["'](?:@\/features\/|(?:\.\.\/)+(?:features\/)?)assessment(?:\/|["'])/;
+
+  function importingAssessment(dir: string): string[] {
+    return walk(dir)
+      .filter((file) => /\.tsx?$/.test(file) && IMPORTS_ASSESSMENT.test(readFileSync(file, "utf8")))
+      .map((file) => relative(dir, file).replaceAll("\\", "/"));
+  }
+
+  it("the scanner finds alias, relative, dynamic and bare imports, not other folders", () => {
+    const dir = fixture({
+      "a.ts": 'import { x } from "@/features/assessment/api/result";',
+      "b.ts": 'export { y } from "../../assessment/hooks/x";',
+      "c.ts": 'const z = await import("@/features/assessment/api/result");',
+      "d.ts": 'import "../assessment";',
+      "e.test.ts": 'import type { T } from "../../../features/assessment/schemas/t";',
+      "ok.ts": 'import { a } from "@/shared/ui/button"; const assessment = "features/assessment";',
+      "ok2.ts": 'import { b } from "@/features/assessment-like/x";',
+    });
+    expect(importingAssessment(dir).sort()).toEqual(["a.ts", "b.ts", "c.ts", "d.ts", "e.test.ts"]);
+  });
+
+  it("client/features/sharing has none", () => {
+    expect(importingAssessment(join(CLIENT_DIR, "features/sharing"))).toEqual([]);
+  });
+});
+
 describe("rule: the verify script runs test, then typecheck, and stops at the first failure", () => {
   it("package.json has it, joined with && in that order", () => {
     const pkg = JSON.parse(readFileSync(join(CLIENT_DIR, "package.json"), "utf8")) as {

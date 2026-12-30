@@ -1,5 +1,5 @@
 import { QuestionsResponse } from "@/features/assessment/schemas/list-questions.schema";
-import { REQUEST_TIMEOUT_MS } from "./request-timeout";
+import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
 
 /** Why the request failed: no answer at all, a non-2xx answer, or a 2xx body of the wrong shape. */
 export class QuestionsFetchError extends Error {

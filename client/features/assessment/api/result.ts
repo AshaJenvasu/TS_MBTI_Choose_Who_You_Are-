@@ -1,7 +1,7 @@
 import {
   GetResultResponse,
 } from "@/features/assessment/schemas/get-result.schema";
-import { REQUEST_TIMEOUT_MS } from "./request-timeout";
+import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
 
 /**
  * `not-found`: the server says this reader cannot see this result (wrong or missing token, no such

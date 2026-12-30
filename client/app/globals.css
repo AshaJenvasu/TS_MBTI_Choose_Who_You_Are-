@@ -674,3 +674,10 @@ body {
     transform: none;
   }
 }
+
+/* The invite card comes up from the bottom (DESIGN.md, "บัตรเชิญแชร์"). */
+@keyframes share-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
