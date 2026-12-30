@@ -1,11 +1,21 @@
-# vinext app
+# client
 
-This project was created with create-vinext-app.
+The frontend of this project (vinext + React): the quiz and the result reveal. See the [main README](../README.md) for the whole picture and first-time setup.
 
-## Scripts
+Not deployed yet.
 
-- `bun run dev` starts the vinext dev server.
-- `bun run build` builds the Cloudflare Worker output.
-- `bun run start` previews the built Worker locally.
-- `bun run deploy` deploys the Cloudflare Worker.
+## Commands
 
+Run these in `client/`.
+
+```bash
+bun run dev      # dev server; pages that call the API also need `cd server && bun run dev`
+bun run verify   # tests and type check
+bun run e2e      # Playwright end-to-end tests
+```
+
+Before `bun run e2e`:
+
+- Start Postgres: `cd server && bun run db:up`
+- On a new machine, install the browser: `bun run playwright install chromium`
+- Do not run it while the server tests are running. Both use the same database.

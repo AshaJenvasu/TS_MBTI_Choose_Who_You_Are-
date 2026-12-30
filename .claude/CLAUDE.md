@@ -17,7 +17,7 @@ BOUNDED CONTEXTS:
 - SharedResultView = มุมมองผลที่แชร์ แบบ Anonymous เสมอ (mbtiType, character, house, goldenPair) ไม่มีชื่อ/ข้อมูลส่วนตัว/id ภายใน
 - CompatibilityLabel = ป้ายความเข้ากันของ 2 type: SAME_TYPE / GOLDEN_PAIR / COMPATIBLE / CHALLENGING / NEUTRAL (ตัดสินตามลำดับนี้ โดย COMPATIBLE/CHALLENGING มาจากตาราง mbti_type_compatibility)
   LATEST EVENT FLOW: เจ้าของผล → ShareResultLink (POST /api/share, X-Guest-Token หรือ session) → ShareLinkGenerated (201 ใหม่ / 200 ลิงก์เดิม, 1 ผล = 1 ลิงก์); Visitor → ViewSharedResult (GET /api/share/:shareToken, public) → SharedResultViewed (Anonymous view); Visitor (มีผลของตัวเอง) → CompareWithSharedResult (GET /api/share/:shareToken/compare?myResultId) → CompatibilityCalculated ({ label, myType, theirType }) | ไม่มี proof → 400 AUTH_REQUIRED | token ไม่พบ → 404 SHARE_NOT_FOUND | ไม่ใช่เจ้าของ/ไม่มีผล → 404 RESULT_NOT_FOUND
-  CURRENT FEATURE: DESIGN.md ทิศทาง C "ไพ่คัดบ้าน" เสร็จ (2026-12-15, แทน B โถงเทียน) · F1-1 ถึง F1-3c commit แล้ว · F1-3d พิธีเปิดไพ่ครบ + ปุ่ม "ข้าม" (2026-12-27) commit แล้ว · pair-reasons ticket 1-2 (เหตุผลของคู่ครบ 16 type, 2026-12-22) commit แล้ว · F1-4 ประตู intro (2026-12-22) commit แล้ว · F1-5 e2e ของ Epic 1 (2026-12-27) commit แล้ว · ดู .scratch/pair-reasons/HANDOFF.md, .scratch/fe-epic-1/HANDOFF.md, .scratch/design-system/HANDOFF.md, .scratch/fe-1/HANDOFF.md, .scratch/code-review/HANDOFF.md, docs/architecture.md
+  CURRENT FEATURE: สถานะล่าสุดดูที่ `.scratch/<feature>/HANDOFF.md` (อยู่ในเครื่อง ไม่ commit) และ `git log` · ภาพรวมระบบ `docs/architecture.md`
 
 ## Working style
 
@@ -93,16 +93,20 @@ BOUNDED CONTEXTS:
 - โครงสร้าง (Screaming Architecture + Package by Feature แบบ ADR-004 · รายละเอียด client ใน ADR-008):
   ```text
   client/
-  ├── app/                    # routing ของ Next.js: layout.tsx, page.tsx, globals.css (ธีม + token สี), quiz/, design/ (dev only)
+  ├── app/                    # routing ของ Next.js
+  │   ├── design/             # dev only
+  │   ├── quiz/
+  │   └── result/[resultId]/
   ├── features/assessment/    # Bounded Context ชื่อเดียวกับ server/src
-  │   ├── api/                # questions.ts + เทส
-  │   ├── components/         # quiz-screen.tsx + component ของหน้าทำแบบทดสอบ + เทส
-  │   ├── hooks/              # ลำดับคำถาม · ความคืบหน้า · คำตอบร่างใน localStorage + เทส
-  │   ├── schemas/            # list-questions.schema.ts, draft-answers.schema.ts
-  │   └── e2e/                # epic-1.e2e.ts (Playwright)
-  ├── shared/providers/       # providers.tsx
-  ├── shared/ui/              # button.tsx, design-screen.tsx (หน้า /design) + เทส
-  └── scripts/dev/            # proxy-stub.ts, verify-proxy.ts
+  │   ├── api/                # + testing/
+  │   ├── components/
+  │   ├── hooks/
+  │   ├── schemas/
+  │   └── e2e/                # Playwright
+  ├── public/characters/
+  ├── shared/providers/
+  ├── shared/ui/
+  └── scripts/dev/
   ```
   - route หน้าผล: `/result/[resultId]` (resultId อยู่ใน URL ได้ · guest token อยู่ใน localStorage คีย์ `mbti:guest-token:v1:<resultId>` และส่งทาง header `X-Guest-Token` เท่านั้น **ห้ามอยู่ใน URL** · ห้ามมี `console.*` ใน ts/tsx ของ `app/` `features/` `shared/` — `rules.test.ts` ล็อก)
   - config อยู่ root: `next.config.ts` (proxy), `vite.config.ts`, `cloudflare.config.ts`, `vitest.config.ts`, `playwright.config.ts` · `package.json` และ `bun.lock` แยกจาก `server/`
