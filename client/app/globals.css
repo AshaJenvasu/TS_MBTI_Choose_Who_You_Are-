@@ -58,6 +58,9 @@
   --text-small--line-height: 1.7;
 }
 
+/* A screen at least 500px high; a phone held sideways is lower (DESIGN.md, "บัตรเชิญแชร์"). */
+@custom-variant tall (@media (height >= 500px));
+
 body {
   margin: 0;
   background-color: var(--color-base-100);

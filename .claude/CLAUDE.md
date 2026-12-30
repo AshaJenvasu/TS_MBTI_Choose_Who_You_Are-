@@ -103,9 +103,15 @@ BOUNDED CONTEXTS:
   │   ├── hooks/
   │   ├── schemas/
   │   └── e2e/                # Playwright
+  ├── features/sharing/
+  │   ├── api/
+  │   ├── components/
+  │   ├── hooks/
+  │   └── schemas/
   ├── public/characters/
   ├── shared/providers/
   ├── shared/ui/
+  ├── shared/utils/
   └── scripts/dev/
   ```
   - route หน้าผล: `/result/[resultId]` (resultId อยู่ใน URL ได้ · guest token อยู่ใน localStorage คีย์ `mbti:guest-token:v1:<resultId>` และส่งทาง header `X-Guest-Token` เท่านั้น **ห้ามอยู่ใน URL** · ห้ามมี `console.*` ใน ts/tsx ของ `app/` `features/` `shared/` — `rules.test.ts` ล็อก)
