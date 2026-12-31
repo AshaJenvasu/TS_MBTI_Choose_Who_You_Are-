@@ -1,5 +1,5 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
-import { guestTokenKey } from "../hooks/guest-token-storage";
+import { guestTokenKey } from "../../../shared/utils/guest-token-storage";
 import { DRAFT_STORAGE_KEY } from "../schemas/draft-answers.schema";
 import { GetResultResponse } from "../schemas/get-result.schema";
 

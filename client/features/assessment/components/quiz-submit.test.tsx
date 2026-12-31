@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTimeoutSignal, hangingFetch } from "@/features/assessment/api/testing/hanging-request";
 import { DRAFT_STORAGE_KEY } from "@/features/assessment/schemas/draft-answers.schema";
-import { guestTokenKey } from "@/features/assessment/hooks/guest-token-storage";
+import { guestTokenKey } from "@/shared/utils/guest-token-storage";
 import { takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
 import { QuizScreen } from "./quiz-screen";
 

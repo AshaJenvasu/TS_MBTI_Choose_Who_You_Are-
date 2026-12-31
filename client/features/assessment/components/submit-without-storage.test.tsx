@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetSessionTokens } from "@/features/assessment/hooks/guest-token-storage";
+import { forgetSessionTokens } from "@/shared/utils/guest-token-storage";
 import { REVEAL_TIMING } from "@/features/assessment/hooks/reveal-phase";
 import { QuizScreen } from "./quiz-screen";
 import { ResultScreen } from "./result-screen";

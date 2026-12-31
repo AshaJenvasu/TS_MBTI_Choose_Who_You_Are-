@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Answers } from "@/features/assessment/schemas/draft-answers.schema";
-import { browserStorage } from "./browser-storage";
+import { browserStorage } from "@/shared/utils/browser-storage";
 import { readDraft, writeDraft } from "./draft-storage";
 
 /**

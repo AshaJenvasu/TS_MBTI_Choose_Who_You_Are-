@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useReducer } from "react";
-import { browserStorage } from "./browser-storage";
+import { browserStorage } from "@/shared/utils/browser-storage";
 import { DOOR_MS, nextDoorPhase } from "./door-phase";
 import { takeDoorPlay } from "./door-session";
 import { prefersReducedMotion } from "./show-control";

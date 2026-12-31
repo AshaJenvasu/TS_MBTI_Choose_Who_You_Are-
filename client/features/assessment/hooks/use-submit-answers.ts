@@ -2,9 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { submitAnswers } from "@/features/assessment/api/submit-test";
 import type { Answers } from "@/features/assessment/schemas/draft-answers.schema";
-import { browserStorage } from "./browser-storage";
+import { browserStorage } from "@/shared/utils/browser-storage";
 import { clearDraft } from "./draft-storage";
-import { writeGuestToken } from "./guest-token-storage";
+import { writeGuestToken } from "@/shared/utils/guest-token-storage";
 
 type HasId = { id: number };
 
