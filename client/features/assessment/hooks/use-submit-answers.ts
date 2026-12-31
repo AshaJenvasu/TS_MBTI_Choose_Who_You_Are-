@@ -5,11 +5,12 @@ import type { Answers } from "@/features/assessment/schemas/draft-answers.schema
 import { browserStorage } from "@/shared/utils/browser-storage";
 import { clearDraft } from "./draft-storage";
 import { writeGuestToken } from "@/shared/utils/guest-token-storage";
+import { latestResult } from "@/shared/utils/latest-result-storage";
 
 type HasId = { id: number };
 
 /**
- * Sends the answers once per press. On success: keep the guest token for this result, clear the
+ * Sends the answers once per press. On success: keep the guest token and id of this result, clear the
  * saved draft, then tell the screen where to go. On failure: change nothing (answers and draft
  * stay) and do not retry; the reader presses again.
  */
@@ -21,7 +22,10 @@ export function useSubmitAnswers(onSubmitted: (resultId: string) => void) {
     mutationFn: submitAnswers,
     onSuccess: ({ resultId, guestToken }) => {
       const storage = browserStorage();
-      if (guestToken) writeGuestToken(storage, resultId, guestToken);
+      if (guestToken) {
+        writeGuestToken(storage, resultId, guestToken);
+        latestResult.write(storage, resultId);
+      }
       clearDraft(storage);
       onSubmitted(resultId);
     },

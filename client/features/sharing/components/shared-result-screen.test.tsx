@@ -2,7 +2,10 @@
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { Providers } from "@/shared/providers/providers";
+import { guestTokenKey, writeGuestToken } from "@/shared/utils/guest-token-storage";
+import { latestResult } from "@/shared/utils/latest-result-storage";
 import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
 import { SharedResultScreen } from "./shared-result-screen";
 
@@ -59,6 +62,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  pendingShare.forgetSession();
+  latestResult.forgetSession();
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
@@ -208,5 +213,103 @@ describe("a link that does not open", () => {
     fireEvent.click(await screen.findByRole("button", { name: "ลองใหม่" }));
     await loaded();
     expect(fake).toHaveBeenCalledTimes(2);
+  });
+});
+
+const PENDING = "mbti:pending-share:v1";
+const LATEST = "mbti:latest-result:v1";
+const COMPARE = "เทียบกับผลของฉัน";
+const AGAIN = "ทำแบบทดสอบใหม่";
+const FIRST = "ทำแบบทดสอบ แล้วมาเทียบกัน";
+const button = (name: string) => screen.queryByRole("button", { name });
+const haveResult = () => {
+  localStorage.setItem(LATEST, resultId);
+  localStorage.setItem(guestTokenKey(resultId), guestToken);
+};
+
+describe("the way to the comparison from a shared link (F4-3c)", () => {
+  it("offers to compare with my latest result, and the test again as the second button", async () => {
+    haveResult();
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    expect(button(COMPARE)?.className).toContain("bg-primary");
+    expect(button(AGAIN)?.className).toContain("border-base-content");
+    expect(button(FIRST)).toBeNull();
+    fireEvent.click(button(COMPARE)!);
+    expect(push).toHaveBeenCalledWith(`/share/${shareToken}/compare?result=${resultId}`);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ["nothing is stored", () => {}],
+    ["the latest result has no token", () => localStorage.setItem(LATEST, resultId)],
+    ["only an older result has a token", () => localStorage.setItem(guestTokenKey(resultId), guestToken)],
+  ])("stays as before when %s", async (_name, arrange) => {
+    arrange();
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    expect(button(FIRST)?.className).toContain("bg-primary");
+    expect(button(COMPARE)).toBeNull();
+    expect(button(AGAIN)).toBeNull();
+  });
+
+  it.each([
+    [FIRST, () => {}],
+    [AGAIN, haveResult],
+  ])("remembers the link on '%s', not before", async (name, arrange) => {
+    arrange();
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    fireEvent.click(button(name)!);
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
+    expect(push).toHaveBeenCalledWith("/");
+    for (const key of [PENDING, LATEST]) expect(localStorage.getItem(key) ?? "").not.toContain(guestToken);
+  });
+
+  it.each([400, 404])("forgets the remembered link when it answers %i", async (code) => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi(status(code));
+    renderScreen();
+    await screen.findByText("ไม่พบลิงก์นี้");
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("keeps the remembered link when another link is not found", async () => {
+    const other = crypto.randomUUID();
+    localStorage.setItem(PENDING, other);
+    stubApi(status(404));
+    renderScreen();
+    await screen.findByText("ไม่พบลิงก์นี้");
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBe(other);
+  });
+
+  it("keeps the remembered link on a server error and on a page that opens", async () => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi(status(500), found);
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "ลองใหม่" }));
+    await loaded();
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
+  });
+
+  it("remembers the link and offers the comparison with storage blocked", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    latestResult.write(null, resultId);
+    writeGuestToken(null, resultId, guestToken);
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    fireEvent.click(button(AGAIN)!);
+    expect(pendingShare.read(null)).toBe(shareToken);
+    expect(button(COMPARE)).toBeTruthy();
   });
 });

@@ -3,6 +3,7 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ComparePage from "@/app/share/[shareToken]/compare/page";
+import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { Providers } from "@/shared/providers/providers";
 import { guestTokenKey } from "@/shared/utils/guest-token-storage";
 import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
@@ -115,6 +116,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  pendingShare.forgetSession();
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
@@ -441,5 +443,88 @@ describe("the route of the compare page", () => {
 
   it.each([undefined, "", ["a", "b"]])("reads %j as no result", async (result) => {
     expect(await open(result)).toEqual({ shareToken, resultId: null });
+  });
+});
+
+const PENDING = "mbti:pending-share:v1";
+
+describe("the remembered link on the compare page (F4-3c)", () => {
+  it.each<[string, () => string]>([
+    [
+      "no token on this device",
+      () => {
+        localStorage.clear();
+        return resultId;
+      },
+    ],
+    ["my result is not found", () => resultId],
+  ])("remembers the link on 'ทำแบบทดสอบ' with %s", async (_name, arrange) => {
+    stubApi({ mine: [fail(404)] });
+    renderScreen(arrange());
+    await screen.findByText(NO_RESULT);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    await press(screen.getByRole("button", { name: "ทำแบบทดสอบ" }));
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
+    expect(push).toHaveBeenCalledWith("/");
+  });
+
+  it("forgets the link once the pair is shown", async () => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi();
+    renderScreen();
+    await loaded();
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it.each<[string, Partial<Api>]>([
+    ["compare SHARE_NOT_FOUND", { compare: [fail(404, "SHARE_NOT_FOUND")] }],
+    ["link 404", { theirs: [fail(404)] }],
+    ["link and result both not found", { theirs: [fail(404)], mine: [fail(404)] }],
+  ])("forgets the link on %s", async (_name, answers) => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi(answers);
+    renderScreen();
+    await screen.findByText(NO_LINK);
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it.each<[string, Partial<Api>]>([
+    ["a pair that is shown", {}],
+    ["a link that is not found", { theirs: [fail(404)] }],
+  ])("keeps another remembered link after %s", async (_name, answers) => {
+    const other = crypto.randomUUID();
+    localStorage.setItem(PENDING, other);
+    stubApi(answers);
+    renderScreen();
+    await screen.findByText(answers.theirs ? NO_LINK : TITLE);
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBe(other);
+  });
+
+  it.each<[string, Partial<Api>, string]>([
+    ["a server error", { compare: [fail(500)] }, FAILED],
+    ["no network", { compare: [offline] }, FAILED],
+    ["my result not found", { mine: [fail(404)] }, NO_RESULT],
+  ])("keeps the link on %s", async (_name, answers, words) => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi(answers);
+    renderScreen();
+    await screen.findByText(words);
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
+  });
+});
+
+describe("a dead link stays forgotten (F4-3c)", () => {
+  it("does not remember the link from the button of 'ไม่พบลิงก์นี้'", async () => {
+    localStorage.setItem("mbti:pending-share:v1", shareToken);
+    stubApi({ theirs: [fail(404)], mine: [fail(404)] });
+    renderScreen();
+    await screen.findByText(NO_LINK);
+    await press(screen.getByRole("button", { name: "ทำแบบทดสอบ" }));
+    expect(push).toHaveBeenCalledWith("/");
+    expect(localStorage.getItem("mbti:pending-share:v1")).toBeNull();
   });
 });

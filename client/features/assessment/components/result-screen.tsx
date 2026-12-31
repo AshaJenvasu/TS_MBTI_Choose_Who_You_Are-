@@ -11,6 +11,7 @@ import { REVEAL_SHOW, revealStyle } from "@/features/assessment/hooks/reveal-pha
 import { useReveal } from "@/features/assessment/hooks/use-reveal";
 import { InviteCard } from "@/features/sharing/components/invite-card";
 import { ShareButton } from "@/features/sharing/components/share-button";
+import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { useShareLink } from "@/features/sharing/hooks/use-share-link";
 import { Button } from "@/shared/ui/button";
 import { AxisBreakdown } from "./axis-breakdown";
@@ -88,13 +89,32 @@ export function ResultScreen({ resultId }: { resultId: string }) {
         />
       );
   } else {
+    // Read in the browser only: there is no result while the server renders. A friend's link led
+    // here when one is remembered, and comparing needs the token of this result.
+    const storage = browserStorage();
+    const link = pendingShare.read(storage);
+    const friend = link && readGuestToken(storage, resultId) ? link : null;
     content = (
       <div className="flex flex-col gap-8">
         {card}
         {faceUp && (
           <>
             <div className="flex flex-col gap-4">
-              <ShareButton ref={shareButton} sending={share.state.status === "sending"} onShare={share.share} />
+              {friend && (
+                <Button
+                  onClick={() =>
+                    router.push(`/share/${encodeURIComponent(friend)}/compare?result=${encodeURIComponent(resultId)}`)
+                  }
+                >
+                  เทียบกับเพื่อน
+                </Button>
+              )}
+              <ShareButton
+                ref={shareButton}
+                variant={friend ? "secondary" : "primary"}
+                sending={share.state.status === "sending"}
+                onShare={share.share}
+              />
               {(share.state.status === "failed" || (share.state.status === "sending" && share.state.retry)) && (
                 <Notice
                   message="สร้างลิงก์ไม่สำเร็จ ลองอีกครั้งนะ"

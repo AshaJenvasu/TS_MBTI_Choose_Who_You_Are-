@@ -2,12 +2,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { guestTokenKey } from "@/shared/utils/guest-token-storage";
+import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
+import { forgetSessionTokens, guestTokenKey, writeGuestToken } from "@/shared/utils/guest-token-storage";
 import { REVEAL_TIMING } from "@/features/assessment/hooks/reveal-phase";
 import { issueRevealTicket, takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
 import { ResultScreen } from "./result-screen";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const RESULT_ID = "7b1f3c0e-5d0a-4c53-9a39-0a3c2b8d1e11";
 const TOKEN = "0c2a2b74-6bd6-4c0e-a4a2-6f2e4d3b9d10"; // secret-ok: made-up guest token of a test
@@ -101,6 +103,7 @@ const showModal = vi.fn(function (this: HTMLDialogElement) {
 });
 
 beforeEach(() => {
+  push.mockClear();
   localStorage.clear();
   localStorage.setItem(guestTokenKey(RESULT_ID), TOKEN);
   showModal.mockClear();
@@ -113,6 +116,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  pendingShare.forgetSession();
+  forgetSessionTokens();
   delete (navigator as { clipboard?: unknown }).clipboard;
   delete (navigator as { share?: unknown }).share;
   vi.useRealTimers();
@@ -435,5 +440,57 @@ describe("F4-1: the card opened while the celebration still plays", () => {
     await press(copyButton());
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(spoken()).toBe("คัดลอกแล้ว");
+  });
+});
+
+describe("F4-3c: comparing with the friend whose link led to the test", () => {
+  const PENDING = "mbti:pending-share:v1";
+  const FRIEND = crypto.randomUUID();
+  const compareButton = () => screen.queryByRole("button", { name: "เทียบกับเพื่อน" });
+
+  it("puts 'เทียบกับเพื่อน' first and turns the share button into the second one", async () => {
+    localStorage.setItem(PENDING, FRIEND);
+    await shownResult();
+    const compare = compareButton()!;
+    expect(compare.className).toContain("bg-primary");
+    expect(shareButton().className).toContain("border-base-content");
+    expect(shareButton().className).not.toContain("bg-primary");
+    expect(compare.compareDocumentPosition(shareButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(compare);
+    expect(push).toHaveBeenCalledWith(`/share/${FRIEND}/compare?result=${RESULT_ID}`);
+    expect(localStorage.getItem(PENDING)).toBe(FRIEND);
+  });
+
+  it("encodes a tampered link so that it stays one path segment", async () => {
+    localStorage.setItem(PENDING, "x/../y?a=1#b");
+    await shownResult();
+    fireEvent.click(compareButton()!);
+    expect(push).toHaveBeenCalledWith(`/share/x%2F..%2Fy%3Fa%3D1%23b/compare?result=${RESULT_ID}`);
+  });
+
+  it.each<[string, () => void]>([
+    ["no link is remembered", () => {}],
+    [
+      "this result has no token on the device",
+      () => {
+        localStorage.clear();
+        localStorage.setItem(PENDING, FRIEND);
+      },
+    ],
+  ])("stays as before when %s", async (_name, arrange) => {
+    arrange();
+    await shownResult();
+    expect(compareButton()).toBeNull();
+    expect(shareButton().className).toContain("bg-primary");
+  });
+
+  it("offers it with storage blocked", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    writeGuestToken(null, RESULT_ID, TOKEN);
+    pendingShare.write(null, FRIEND);
+    await shownResult();
+    expect(compareButton()).toBeTruthy();
   });
 });

@@ -112,7 +112,7 @@ BOUNDED CONTEXTS:
   ├── public/characters/
   ├── shared/providers/
   ├── shared/ui/
-  ├── shared/utils/           # รวม guest-token-storage, browser-storage (ใช้ข้าม context)
+  ├── shared/utils/           # รวม guest-token-storage, browser-storage, kept-value, latest-result-storage (ใช้ข้าม context)
   └── scripts/dev/
   ```
   - route หน้าผล: `/result/[resultId]` (resultId อยู่ใน URL ได้ · guest token อยู่ใน localStorage คีย์ `mbti:guest-token:v1:<resultId>` และส่งทาง header `X-Guest-Token` เท่านั้น **ห้ามอยู่ใน URL** · ห้ามมี `console.*` ใน ts/tsx ของ `app/` `features/` `shared/` — `rules.test.ts` ล็อก)

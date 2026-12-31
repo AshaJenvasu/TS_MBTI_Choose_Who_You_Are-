@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTimeoutSignal, hangingFetch } from "@/features/assessment/api/testing/hanging-request";
 import { DRAFT_STORAGE_KEY } from "@/features/assessment/schemas/draft-answers.schema";
 import { guestTokenKey } from "@/shared/utils/guest-token-storage";
+import { latestResult } from "@/shared/utils/latest-result-storage";
 import { takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
 import { QuizScreen } from "./quiz-screen";
 
@@ -66,6 +67,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  latestResult.forgetSession();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -379,5 +381,37 @@ describe("F1-2 AC8: a send the server never answers", () => {
     fireEvent.click(screen.getByRole("button", { name: "ส่งอีกครั้ง" }));
     await advance(10);
     expect(push).toHaveBeenCalledWith(`/result/${RESULT_ID}`);
+  });
+});
+
+describe("F4-3c: the latest result of this device", () => {
+  const LATEST = "mbti:latest-result:v1";
+
+  it("keeps the id of the result, never the token, when a guest sends the answers", async () => {
+    stubApi(() => Promise.resolve(created()));
+    await answerAll();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(localStorage.getItem(LATEST)).toBe(RESULT_ID);
+  });
+
+  it("keeps the older one when the answer has no guest token", async () => {
+    localStorage.setItem(LATEST, "older");
+    stubApi(() => Promise.resolve(json({ resultId: RESULT_ID, mbtiType: "INTJ" }, 201)));
+    await answerAll();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(localStorage.getItem(LATEST)).toBe("older");
+  });
+
+  it("keeps it in memory when storage is blocked", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    stubApi(() => Promise.resolve(created()));
+    await answerAll();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(latestResult.read(null)).toBe(RESULT_ID);
   });
 });

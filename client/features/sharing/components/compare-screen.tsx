@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CompareError, fetchCompare, fetchMyResult } from "@/features/sharing/api/compare";
 import { fetchSharedResult, SharedResultError } from "@/features/sharing/api/view-share";
+import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { useShareLink } from "@/features/sharing/hooks/use-share-link";
 import type { CompareResponse, MyResultResponse } from "@/features/sharing/schemas/compare.schema";
 import { Button } from "@/shared/ui/button";
@@ -127,10 +128,24 @@ export function CompareScreen({ shareToken, resultId }: CompareScreenProps) {
     ...ASK_ONCE,
   });
 
-  const toTest = () => router.push("/");
+  // The reader leaves to get a result: the result page will offer to come back to this link.
+  const toTest = () => {
+    pendingShare.write(browserStorage(), shareToken);
+    router.push("/");
+  };
   const toResult = () => router.push(`/result/${encodeURIComponent(id)}`);
   const noResult = <DeadEnd message="ไม่พบผลของคุณในเครื่องนี้" action="ทำแบบทดสอบ" onAction={toTest} />;
   const queries = [compare, mine, theirs];
+  const shown = Boolean(compare.data && mine.data && theirs.data);
+  const noLink = queries.some(
+    ({ error }) =>
+      (error instanceof CompareError && error.kind === "no-link") ||
+      (error instanceof SharedResultError && error.kind === "not-found"),
+  );
+  // The link has done its work, or there is no such link.
+  useEffect(() => {
+    if (shown || noLink) pendingShare.forget(browserStorage(), shareToken);
+  }, [shown, noLink, shareToken]);
 
   let content: React.ReactNode;
   if (hasToken === false) {
@@ -169,18 +184,14 @@ export function CompareScreen({ shareToken, resultId }: CompareScreenProps) {
     content = <LoadingStatus message="กำลังเทียบไพ่…" />;
   } else {
     const errors = queries.map((query) => query.error);
-    const noLink = errors.some(
-      (error) =>
-        (error instanceof CompareError && error.kind === "no-link") ||
-        (error instanceof SharedResultError && error.kind === "not-found"),
-    );
     const lost = errors.some((error) => error instanceof CompareError && error.kind === "no-result");
     if (noLink) {
       content = (
         <DeadEnd
           message="ไม่พบลิงก์นี้"
           action={lost ? "ทำแบบทดสอบ" : "ดูผลของฉัน"}
-          onAction={lost ? toTest : toResult}
+          // Not `toTest`: a dead link is not one to remember.
+          onAction={lost ? () => router.push("/") : toResult}
         />
       );
     } else if (lost) {
