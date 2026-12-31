@@ -1,7 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 
-type QuizNoticeProps = {
+type NoticeProps = {
   message: string;
   onRetry: () => void;
   retrying: boolean;
@@ -10,7 +10,7 @@ type QuizNoticeProps = {
 };
 
 /** Failure or empty list: an icon and words (never colour alone) and a way to try again. */
-export function QuizNotice({ message, onRetry, retrying, retryLabel = "ลองใหม่" }: QuizNoticeProps) {
+export function Notice({ message, onRetry, retrying, retryLabel = "ลองใหม่" }: NoticeProps) {
   return (
     <div
       role="alert"

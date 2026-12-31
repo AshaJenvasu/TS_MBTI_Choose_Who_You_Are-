@@ -96,7 +96,8 @@ BOUNDED CONTEXTS:
   ├── app/                    # routing ของ Next.js
   │   ├── design/             # dev only
   │   ├── quiz/
-  │   └── result/[resultId]/
+  │   ├── result/[resultId]/
+  │   └── share/[shareToken]/
   ├── features/assessment/    # Bounded Context ชื่อเดียวกับ server/src
   │   ├── api/                # + testing/
   │   ├── components/
@@ -115,6 +116,7 @@ BOUNDED CONTEXTS:
   └── scripts/dev/
   ```
   - route หน้าผล: `/result/[resultId]` (resultId อยู่ใน URL ได้ · guest token อยู่ใน localStorage คีย์ `mbti:guest-token:v1:<resultId>` และส่งทาง header `X-Guest-Token` เท่านั้น **ห้ามอยู่ใน URL** · ห้ามมี `console.*` ใน ts/tsx ของ `app/` `features/` `shared/` — `rules.test.ts` ล็อก)
+  - route หน้าแชร์: `/share/[shareToken]` (public · เรียก `GET /api/share/{shareToken}` แบบไม่ส่ง header และ cookie)
   - config อยู่ root: `next.config.ts` (proxy), `vite.config.ts`, `cloudflare.config.ts`, `vitest.config.ts`, `playwright.config.ts` · `package.json` และ `bun.lock` แยกจาก `server/`
   - `rules.test.ts` (root) ล็อกกฎด้วยเครื่อง: ไม่มี route ขึ้นต้น `/api` · ไม่มีค่าสี (hex/rgb/hsl/oklch) ใน ts/tsx ของ `app/` `features/` `shared/` (ค่าสีอยู่ `app/globals.css` ที่เดียว) · ไม่มีไฟล์ `questions-smoke*`
   - `/design` = หน้า component dev only: `app/design/page.tsx` เรียก `notFound()` เมื่อ `NODE_ENV=production`

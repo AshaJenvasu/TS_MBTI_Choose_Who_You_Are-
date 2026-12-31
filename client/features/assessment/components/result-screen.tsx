@@ -14,10 +14,10 @@ import { ShareButton } from "@/features/sharing/components/share-button";
 import { useShareLink } from "@/features/sharing/hooks/use-share-link";
 import { Button } from "@/shared/ui/button";
 import { AxisBreakdown } from "./axis-breakdown";
-import { CharacterImage } from "./character-image";
+import { CharacterImage } from "@/shared/ui/character-image";
 import { CompatibilityTypes } from "./compatibility-types";
-import { LoadingStatus } from "./loading-status";
-import { QuizNotice } from "./quiz-notice";
+import { LoadingStatus } from "@/shared/ui/loading-status";
+import { Notice } from "@/shared/ui/notice";
 import { ResultCard } from "./result-card";
 import { RevealCard } from "./reveal-card";
 
@@ -81,7 +81,7 @@ export function ResultScreen({ resultId }: { resultId: string }) {
           <Button onClick={() => router.push("/quiz")}>ไปทำแบบทดสอบ</Button>
         </div>
       ) : (
-        <QuizNotice
+        <Notice
           message="โหลดผลไม่สำเร็จ ลองอีกครั้งนะ"
           onRetry={() => refetch()}
           retrying={isFetching}
@@ -96,7 +96,7 @@ export function ResultScreen({ resultId }: { resultId: string }) {
             <div className="flex flex-col gap-4">
               <ShareButton ref={shareButton} sending={share.state.status === "sending"} onShare={share.share} />
               {(share.state.status === "failed" || (share.state.status === "sending" && share.state.retry)) && (
-                <QuizNotice
+                <Notice
                   message="สร้างลิงก์ไม่สำเร็จ ลองอีกครั้งนะ"
                   onRetry={share.share}
                   retrying={share.state.status === "sending"}

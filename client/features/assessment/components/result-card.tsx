@@ -1,6 +1,6 @@
 import type { NameState } from "@/features/assessment/hooks/reveal-phase";
 import type { GetResultResponse } from "@/features/assessment/schemas/get-result.schema";
-import { CharacterImage } from "./character-image";
+import { CharacterImage } from "@/shared/ui/character-image";
 
 type ResultCardProps = Pick<GetResultResponse, "mbtiType" | "character" | "house"> & {
   onImageSettled?: () => void;

@@ -15,9 +15,9 @@ import { issueRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
 import { useQuizDraft } from "@/features/assessment/hooks/use-quiz-draft";
 import { useSubmitAnswers } from "@/features/assessment/hooks/use-submit-answers";
 import type { Answers } from "@/features/assessment/schemas/draft-answers.schema";
-import { LoadingStatus } from "./loading-status";
+import { LoadingStatus } from "@/shared/ui/loading-status";
 import { QuizNav } from "./quiz-nav";
-import { QuizNotice } from "./quiz-notice";
+import { Notice } from "@/shared/ui/notice";
 import { QuizProgressBar } from "./quiz-progress-bar";
 import { QuizQuestion } from "./quiz-question";
 
@@ -34,7 +34,7 @@ export function QuizScreen() {
     content = <LoadingStatus message="กำลังโหลดคำถาม…" />;
   } else if (!data) {
     content = (
-      <QuizNotice
+      <Notice
         message="โหลดคำถามไม่สำเร็จ ลองอีกครั้งนะ"
         onRetry={() => refetch()}
         retrying={isFetching}
@@ -42,7 +42,7 @@ export function QuizScreen() {
     );
   } else if (data.questions.length === 0) {
     content = (
-      <QuizNotice
+      <Notice
         message="ตอนนี้ยังไม่มีคำถาม ลองอีกครั้งนะ"
         onRetry={() => refetch()}
         retrying={isFetching}
@@ -115,7 +115,7 @@ function QuizPlay({ ordered, answers, onAnswer }: QuizPlayProps) {
     <div className="flex flex-col gap-4 md:gap-8 motion-safe:animate-[quiz-enter_300ms_ease-out]">
       {showFailure && (
         <div ref={failedNotice} className="scroll-mt-4">
-          <QuizNotice
+          <Notice
             message={
               sending
                 ? "กำลังส่งคำตอบอีกครั้ง…"

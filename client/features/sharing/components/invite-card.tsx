@@ -4,6 +4,7 @@ import { Check, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { LinkWarning } from "./link-warning";
+import { SmallCard } from "./small-card";
 
 type InviteCardProps = {
   link: string;
@@ -23,10 +24,6 @@ const NOTICE: Record<Notice, string> = {
 };
 
 const TITLE_ID = "invite-card-title";
-
-// The small card: a row on a low screen, an arched playing card standing up on a tall one.
-const SMALL_CARD =
-  "flex items-center gap-4 rounded-box border-4 border-ink bg-card p-3 text-ink tall:mx-auto tall:w-55 tall:flex-col tall:gap-2 tall:rounded-arch tall:pt-4 tall:text-center tall:ring-4 tall:ring-primary";
 
 // Never a `display` class here: it would show the dialog after it is closed.
 const SHEET =
@@ -105,13 +102,7 @@ export function InviteCard({ link, mbtiType, house, picture, onClose }: InviteCa
             ปิด
           </button>
         </div>
-        <div className={SMALL_CARD}>
-          <div className="w-20 shrink-0 tall:w-35">{picture}</div>
-          <div className="flex flex-col items-start gap-1 tall:items-center">
-            <p className="font-heading text-h1 font-black tall:text-display">{mbtiType}</p>
-            <p className="rounded-field bg-ink px-3 font-heading font-bold text-primary">{`บ้าน ${house}`}</p>
-          </div>
-        </div>
+        <SmallCard mbtiType={mbtiType} house={house} picture={picture} />
         <input
           ref={field}
           readOnly
