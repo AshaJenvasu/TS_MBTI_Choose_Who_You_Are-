@@ -108,7 +108,8 @@ BOUNDED CONTEXTS:
   │   ├── api/
   │   ├── components/
   │   ├── hooks/
-  │   └── schemas/
+  │   ├── schemas/
+  │   └── e2e/                # Playwright
   ├── public/characters/
   ├── shared/providers/
   ├── shared/ui/
