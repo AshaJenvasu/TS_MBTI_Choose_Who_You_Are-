@@ -6,7 +6,7 @@
 flowchart LR
   U["👤 Browser"]
   FE["🎨 Frontend · vinext · React · TanStack Query<br/>รูปตัวละคร static"]
-  LS[("localStorage<br/>คำตอบร่าง · guest token")]
+  LS[("localStorage<br/>คำตอบร่าง · guest token ต่อผล<br/>id ผลล่าสุด · ลิงก์เพื่อนที่รอเทียบ")]
   subgraph API["🔒 API · Hono · zod-openapi · Bun :8787"]
     MW["🛡️ bodyLimit · session · validate"]
     AS["📝 assessment<br/>ชุดคำถาม · ให้คะแนน"]
@@ -21,8 +21,8 @@ flowchart LR
 
   U -->|"dev :5173"| FE
   FE <--> LS
-  FE -->|"/api/* rewrite (origin เดียว)<br/>GET /questions<br/>POST /test/submit<br/>GET /results/:resultId + X-Guest-Token"| MW
-  FE -.->|"sign-in · ประวัติ · claim · share"| MW
+  FE -->|"/api/* rewrite (origin เดียว)<br/>GET /questions<br/>POST /test/submit<br/>GET /results/:resultId + X-Guest-Token<br/>POST /share + X-Guest-Token<br/>GET /share/:shareToken<br/>GET /share/:shareToken/compare + X-Guest-Token"| MW
+  FE -.->|"sign-in · ประวัติ · claim"| MW
   MW --> AS
   MW -->|"session · /api/auth/* · /api/me"| ID
   MW --> SH
@@ -43,6 +43,9 @@ flowchart LR
 1. **โหลดคำถาม:** `GET /api/questions` ตอบจากชุดคำถามในโค้ด
 2. **ส่งคำตอบ:** `POST /api/test/submit` → ให้คะแนน → บันทึก `test_result` เป็นของ user (จาก session) หรือ guest token ใหม่ → `201` มี `resultId` และ `guestToken` → หน้าบ้านเก็บ token ใน localStorage แยกตามผล
 3. **ดูผล:** `GET /api/results/:resultId` พร้อม header `X-Guest-Token` (หรือ session cookie) → ตรวจเจ้าของ → type · ตัวละคร · % รายแกน · คู่ที่เข้ากันและเหตุผล
+4. **แชร์:** `POST /api/share` + `X-Guest-Token` (หรือ session cookie) → ตรวจเจ้าของ → `shareToken` (1 ผล 1 ลิงก์: ใหม่ `201` · เดิม `200`)
+5. **เปิดลิงก์:** `GET /api/share/:shareToken` (public) → type · ตัวละคร · บ้าน · คู่ทอง ไม่มีชื่อหรือ id ของเจ้าของ
+6. **เทียบ:** `GET /api/share/:shareToken/compare?myResultId=…` + `X-Guest-Token` (หรือ session cookie) → ตรวจเจ้าของผลของผู้เทียบ → ป้ายความเข้ากัน · type ทั้งสองฝั่ง
 
 ## ข้อมูลใน DB
 
