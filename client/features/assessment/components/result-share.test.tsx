@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { forgetSessionTokens, guestTokenKey, writeGuestToken } from "@/shared/utils/guest-token-storage";
 import { REVEAL_TIMING } from "@/features/assessment/hooks/reveal-phase";
+import { REQUEST_TIMEOUT_MS } from "@/shared/utils/request-timeout";
 import { issueRevealTicket, takeRevealTicket } from "@/features/assessment/hooks/reveal-ticket";
 import { ResultScreen } from "./result-screen";
 
@@ -351,7 +352,7 @@ describe("F4-1 AC6: closing", () => {
 
 describe("F4-1 AC7: the link could not be made", () => {
   it.each([
-    ["an API error", () => Promise.resolve(json({ error: { code: "RESULT_NOT_FOUND" } }, 404))],
+    ["a 404 with no code", () => Promise.resolve(json({}, 404))],
     ["a server error", () => Promise.resolve(json({ error: {} }, 500))],
     ["no network", () => Promise.reject(new TypeError("fetch failed"))],
     ["an answer of the wrong shape", () => Promise.resolve(json({ shareToken: "not-a-uuid" }, 201))],
@@ -366,6 +367,23 @@ describe("F4-1 AC7: the link could not be made", () => {
     expect(dialog()).toBeNull();
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
     expect(shareCalls(fake)).toHaveLength(1);
+  });
+
+  it("gives up on the link after the request timeout", async () => {
+    const { fake } = await shownResult();
+    const giveUp = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(giveUp.signal);
+    fake.mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("late", "TimeoutError")));
+        }),
+    );
+    await press(shareButton());
+    expect(timeout).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
+    await act(async () => giveUp.abort());
+    expect((await screen.findByRole("alert")).textContent).toContain("สร้างลิงก์ไม่สำเร็จ");
+    expect(shareButton().getAttribute("aria-busy")).toBeNull();
   });
 
   it("keeps the box busy during 'ลองใหม่', then opens the card", async () => {
@@ -384,6 +402,22 @@ describe("F4-1 AC7: the link could not be made", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(shareCalls(fake)).toHaveLength(2);
+  });
+});
+
+describe("a link that asking again cannot make", () => {
+  it.each([
+    [404, "RESULT_NOT_FOUND"],
+    [400, "AUTH_REQUIRED"],
+    [400, "INVALID_RESULT_ID"],
+  ])("says the result is not found on %i %s, with no 'ลองใหม่'", async (status, code) => {
+    const { fake } = await shownResult(() => Promise.resolve(json({ error: { code } }, status)));
+    await press(shareButton());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("ไม่พบผลของคุณในเครื่องนี้");
+    expect(screen.queryByRole("button", { name: "ลองใหม่" })).toBeNull();
+    expect(dialog()).toBeNull();
+    expect(shareCalls(fake)).toHaveLength(1);
   });
 });
 

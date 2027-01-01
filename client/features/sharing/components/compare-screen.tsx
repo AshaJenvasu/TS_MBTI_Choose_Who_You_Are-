@@ -19,6 +19,7 @@ import { InviteCard } from "./invite-card";
 import { LinkWarning } from "./link-warning";
 import { PairCards } from "./pair-cards";
 import { PairTabs } from "./pair-tabs";
+import { ShareNoResult } from "./share-no-result";
 
 type CompareScreenProps = {
   shareToken: string;
@@ -79,6 +80,7 @@ function ShareBack({ resultId, result }: { resultId: string; result: MyResultRes
       {(share.state.status === "failed" || (share.state.status === "sending" && share.state.retry)) && (
         <Notice message="สร้างลิงก์ไม่สำเร็จ ลองอีกครั้งนะ" onRetry={share.share} retrying={sending} />
       )}
+      {share.state.status === "no-result" && <ShareNoResult />}
       {share.state.status === "ready" && (
         <InviteCard
           // Built here, after a press: there is always a `location`.
@@ -198,13 +200,18 @@ export function CompareScreen({ shareToken, resultId }: CompareScreenProps) {
       content = noResult;
     } else {
       content = (
-        <Notice
-          message="เทียบไม่สำเร็จ"
-          onRetry={() => {
-            for (const query of queries) if (query.isError) void query.refetch();
-          }}
-          retrying={queries.some((query) => query.isFetching)}
-        />
+        <div className="flex flex-col gap-4">
+          <Notice
+            message="เทียบไม่สำเร็จ"
+            onRetry={() => {
+              for (const query of queries) if (query.isError) void query.refetch();
+            }}
+            retrying={queries.some((query) => query.isFetching)}
+          />
+          <Button variant="secondary" onClick={toResult}>
+            ดูผลของฉัน
+          </Button>
+        </div>
       );
     }
   }

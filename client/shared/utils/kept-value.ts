@@ -34,7 +34,8 @@ export function keptValue(key: string) {
       if (read(storage) !== value) return;
       unsaved = null;
       try {
-        storage?.removeItem(key);
+        // A value that was never saved can have another one under the key: that one stays.
+        if (storage?.getItem(key) === value) storage.removeItem(key);
       } catch {
         // Blocked: what cannot be removed cannot be read either.
       }

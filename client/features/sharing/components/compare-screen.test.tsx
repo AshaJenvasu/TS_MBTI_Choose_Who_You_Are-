@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ComparePage from "@/app/share/[shareToken]/compare/page";
@@ -140,6 +140,20 @@ describe("the requests of the compare page", () => {
     expect(theirInit?.credentials).toBe("omit");
     for (const [url] of fake.mock.calls) expect(url).not.toContain(guestToken);
     expect(document.body.innerHTML).not.toContain(guestToken);
+  });
+
+  it("keeps the guest token out of every query key of the cache", async () => {
+    stubApi();
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <CompareScreen shareToken={shareToken} resultId={resultId} />
+      </QueryClientProvider>,
+    );
+    await loaded();
+    const keys = client.getQueryCache().getAll().map((query) => JSON.stringify(query.queryKey));
+    expect(keys).toHaveLength(3);
+    for (const key of keys) expect(key).not.toContain(guestToken);
   });
 
   it("encodes made-up values of the address bar", async () => {
@@ -309,6 +323,24 @@ describe("sharing my result back", () => {
   });
 });
 
+describe("a link for my result that cannot be made", () => {
+  it.each([
+    [404, "RESULT_NOT_FOUND"],
+    [400, "AUTH_REQUIRED"],
+    [400, "INVALID_RESULT_ID"],
+  ])("says my result is not found on %i %s, with no 'ลองใหม่'", async (status, code) => {
+    const fake = stubApi({ share: [fail(status, code)] });
+    renderScreen();
+    await loaded();
+    await press(screen.getByRole("button", { name: SHARE_BACK }));
+    expect((await screen.findByRole("alert")).textContent).toBe(NO_RESULT);
+    expect(screen.queryByRole("button", { name: "ลองใหม่" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await settle();
+    expect(shareCalls(fake)).toHaveLength(1);
+  });
+});
+
 describe("a pair that cannot be shown", () => {
   it("says it is comparing while it waits", async () => {
     stubApi({ compare: [() => new Promise<Response>(() => {})] });
@@ -358,9 +390,9 @@ describe("a pair that cannot be shown", () => {
   it.each<[string, Partial<Api>]>([
     ["compare SHARE_NOT_FOUND", { compare: [fail(404, "SHARE_NOT_FOUND")] }],
     ["compare INVALID_SHARE_TOKEN", { compare: [fail(400, "INVALID_SHARE_TOKEN")] }],
-    ["link 400", { theirs: [fail(400)] }],
-    ["link 404", { theirs: [fail(404)] }],
-    ["link not found beside a server error", { theirs: [fail(404)], mine: [fail(500)] }],
+    ["link 400", { theirs: [fail(400, "INVALID_SHARE_TOKEN")] }],
+    ["link 404", { theirs: [fail(404, "SHARE_NOT_FOUND")] }],
+    ["link not found beside a server error", { theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(500)] }],
   ])("says the link is not found on %s and offers my result", async (_name, answers) => {
     stubApi(answers);
     renderScreen();
@@ -371,7 +403,7 @@ describe("a pair that cannot be shown", () => {
   });
 
   it("says the link is not found when neither is found, and offers the test", async () => {
-    stubApi({ theirs: [fail(404)], mine: [fail(404)], compare: [fail(404, "SHARE_NOT_FOUND")] });
+    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)], compare: [fail(404, "SHARE_NOT_FOUND")] });
     renderScreen();
     await screen.findByText(NO_LINK);
     expect(screen.queryByText(NO_RESULT)).toBeNull();
@@ -383,7 +415,7 @@ describe("a pair that cannot be shown", () => {
     let answer = () => {};
     stubApi({
       mine: [fail(404)],
-      theirs: [() => new Promise<Response>((resolve) => (answer = () => resolve(json({}, 404))))],
+      theirs: [() => new Promise<Response>((resolve) => (answer = () => resolve(json({ error: { code: "SHARE_NOT_FOUND" } }, 404))))],
     });
     renderScreen();
     await settle();
@@ -399,6 +431,7 @@ describe("a pair that cannot be shown", () => {
     ["result 500", { mine: [fail(500)] }],
     ["a result of the wrong shape", { mine: [ok({ mbtiType: "INTJ" })] }],
     ["link 500", { theirs: [fail(500)] }],
+    ["link 404 with no code", { theirs: [fail(404)] }],
     ["no network", { compare: [offline] }],
     ["a body that is not JSON", { mine: [() => Promise.resolve(new Response("<html>", { status: 200 }))] }],
   ])("says it could not compare on %s, with a retry and no second try", async (_name, answers) => {
@@ -422,6 +455,19 @@ describe("a pair that cannot be shown", () => {
     await press(await screen.findByRole("button", { name: "ลองใหม่" }));
     await loaded();
     expect([compareCalls(fake).length, mineCalls(fake).length, theirCalls(fake).length]).toEqual([2, 1, 1]);
+  });
+
+  it("offers my result beside 'ลองใหม่' as a second button", async () => {
+    stubApi({ compare: [fail(500)] });
+    renderScreen();
+    await screen.findByText(FAILED);
+    const mineButton = screen.getByRole("button", { name: "ดูผลของฉัน" });
+    expect(mineButton.className).toContain("border-base-content");
+    expect(screen.getByRole("button", { name: "ลองใหม่" }).compareDocumentPosition(mineButton)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await press(mineButton);
+    expect(push).toHaveBeenCalledWith(`/result/${resultId}`);
   });
 
   it("gives every request the timeout", async () => {
@@ -479,8 +525,8 @@ describe("the remembered link on the compare page (F4-3c)", () => {
 
   it.each<[string, Partial<Api>]>([
     ["compare SHARE_NOT_FOUND", { compare: [fail(404, "SHARE_NOT_FOUND")] }],
-    ["link 404", { theirs: [fail(404)] }],
-    ["link and result both not found", { theirs: [fail(404)], mine: [fail(404)] }],
+    ["link 404", { theirs: [fail(404, "SHARE_NOT_FOUND")] }],
+    ["link and result both not found", { theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)] }],
   ])("forgets the link on %s", async (_name, answers) => {
     localStorage.setItem(PENDING, shareToken);
     stubApi(answers);
@@ -492,7 +538,7 @@ describe("the remembered link on the compare page (F4-3c)", () => {
 
   it.each<[string, Partial<Api>]>([
     ["a pair that is shown", {}],
-    ["a link that is not found", { theirs: [fail(404)] }],
+    ["a link that is not found", { theirs: [fail(404, "SHARE_NOT_FOUND")] }],
   ])("keeps another remembered link after %s", async (_name, answers) => {
     const other = crypto.randomUUID();
     localStorage.setItem(PENDING, other);
@@ -506,6 +552,7 @@ describe("the remembered link on the compare page (F4-3c)", () => {
   it.each<[string, Partial<Api>, string]>([
     ["a server error", { compare: [fail(500)] }, FAILED],
     ["no network", { compare: [offline] }, FAILED],
+    ["a link 404 with no code", { theirs: [fail(404)] }, FAILED],
     ["my result not found", { mine: [fail(404)] }, NO_RESULT],
   ])("keeps the link on %s", async (_name, answers, words) => {
     localStorage.setItem(PENDING, shareToken);
@@ -517,10 +564,23 @@ describe("the remembered link on the compare page (F4-3c)", () => {
   });
 });
 
+describe("a made-up link is not remembered (F4-3c)", () => {
+  it("keeps the good link when 'ทำแบบทดสอบ' is pressed under a link that is not a UUID", async () => {
+    const good = crypto.randomUUID();
+    localStorage.setItem(PENDING, good);
+    localStorage.removeItem(guestTokenKey(resultId));
+    stubApi();
+    renderScreen(resultId, "not-a-link");
+    await press(await screen.findByRole("button", { name: "ทำแบบทดสอบ" }));
+    expect(localStorage.getItem(PENDING)).toBe(good);
+    expect(push).toHaveBeenCalledWith("/");
+  });
+});
+
 describe("a dead link stays forgotten (F4-3c)", () => {
   it("does not remember the link from the button of 'ไม่พบลิงก์นี้'", async () => {
     localStorage.setItem("mbti:pending-share:v1", shareToken);
-    stubApi({ theirs: [fail(404)], mine: [fail(404)] });
+    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)] });
     renderScreen();
     await screen.findByText(NO_LINK);
     await press(screen.getByRole("button", { name: "ทำแบบทดสอบ" }));

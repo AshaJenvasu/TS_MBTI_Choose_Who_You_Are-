@@ -11,6 +11,7 @@ import { REVEAL_SHOW, revealStyle } from "@/features/assessment/hooks/reveal-pha
 import { useReveal } from "@/features/assessment/hooks/use-reveal";
 import { InviteCard } from "@/features/sharing/components/invite-card";
 import { ShareButton } from "@/features/sharing/components/share-button";
+import { ShareNoResult } from "@/features/sharing/components/share-no-result";
 import { pendingShare } from "@/features/sharing/hooks/pending-share-storage";
 import { useShareLink } from "@/features/sharing/hooks/use-share-link";
 import { Button } from "@/shared/ui/button";
@@ -122,6 +123,7 @@ export function ResultScreen({ resultId }: { resultId: string }) {
                   retrying={share.state.status === "sending"}
                 />
               )}
+              {share.state.status === "no-result" && <ShareNoResult />}
               {share.state.status === "ready" && (
                 <InviteCard
                   // Built here, after a press: there is always a `location`.

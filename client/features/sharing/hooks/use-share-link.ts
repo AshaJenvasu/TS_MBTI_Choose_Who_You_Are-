@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
-import { createShare } from "@/features/sharing/api/share";
+import { createShare, NoResultToShareError } from "@/features/sharing/api/share";
 
 /** `retry`: the request on the way follows a failed one, so the error stays on screen meanwhile. */
 export type ShareState =
   | { status: "idle" }
   | { status: "sending"; retry: boolean }
   | { status: "failed" }
+  // Asking again cannot help.
+  | { status: "no-result" }
   | { status: "ready"; shareToken: string };
 
 /**
@@ -27,8 +29,8 @@ export function useShareLink(resultId: string, readGuestToken: () => string | nu
     try {
       const { shareToken } = await createShare(resultId, readGuestToken());
       setState({ status: "ready", shareToken });
-    } catch {
-      setState({ status: "failed" });
+    } catch (error) {
+      setState({ status: error instanceof NoResultToShareError ? "no-result" : "failed" });
     } finally {
       locked.current = false;
     }

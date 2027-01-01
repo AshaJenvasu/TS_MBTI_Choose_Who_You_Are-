@@ -32,7 +32,12 @@ const view = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const found = () => Promise.resolve(json(view));
-const status = (code: number) => () => Promise.resolve(json({ error: { code: "X", message: "x" } }, code));
+const status = (code: number, error = "X") => () =>
+  Promise.resolve(json({ error: { code: error, message: "x" } }, code));
+const DEAD = [
+  [400, "INVALID_SHARE_TOKEN"],
+  [404, "SHARE_NOT_FOUND"],
+] as const;
 
 /** `answers` are used one per request, the last one repeats. */
 function stubApi(...answers: Array<() => Promise<Response>>) {
@@ -85,7 +90,7 @@ describe("the request of a shared link", () => {
   });
 
   it("encodes a made-up token so that it stays one path segment", async () => {
-    const fake = stubApi(status(400));
+    const fake = stubApi(status(400, "INVALID_SHARE_TOKEN"));
     renderScreen("../results/x?a=1#b");
     await screen.findByText("ไม่พบลิงก์นี้");
     expect(fake.mock.calls[0]?.[0]).toBe("/api/share/..%2Fresults%2Fx%3Fa%3D1%23b");
@@ -151,8 +156,8 @@ describe("a link that does not open", () => {
     expect(screen.getByRole("status").textContent).toContain("กำลังเปิดไพ่ของเพื่อน…");
   });
 
-  it.each([400, 404])("says the link is not found on %i and offers the test", async (code) => {
-    stubApi(status(code));
+  it.each(DEAD)("says the link is not found on %i %s and offers the test", async (code, error) => {
+    stubApi(status(code, error));
     renderScreen();
     await screen.findByText("ไม่พบลิงก์นี้");
     expect(screen.queryByRole("button", { name: "ลองใหม่" })).toBeNull();
@@ -163,6 +168,9 @@ describe("a link that does not open", () => {
   it.each<[string, () => Promise<Response>]>([
     ["500", status(500)],
     ["403", status(403)],
+    ["404 with no code", () => Promise.resolve(json({}, 404))],
+    ["404 with an unknown code", status(404)],
+    ["400 with no code", () => Promise.resolve(json({}, 400))],
     ["no network", () => Promise.reject(new TypeError("Failed to fetch"))],
     ["a body that is not JSON", () => Promise.resolve(new Response("<html>", { status: 200 }))],
     ["an unknown house", () => Promise.resolve(json({ ...view, house: "Gryffin" }))],
@@ -241,6 +249,15 @@ describe("the way to the comparison from a shared link (F4-3c)", () => {
     expect(localStorage.getItem(PENDING)).toBeNull();
   });
 
+  it("encodes a made-up link on the way to the comparison", async () => {
+    haveResult();
+    stubApi(found);
+    renderScreen("x/../y?a=1#b");
+    await loaded();
+    fireEvent.click(button(COMPARE)!);
+    expect(push).toHaveBeenCalledWith(`/share/x%2F..%2Fy%3Fa%3D1%23b/compare?result=${resultId}`);
+  });
+
   it.each<[string, () => void]>([
     ["nothing is stored", () => {}],
     ["the latest result has no token", () => localStorage.setItem(LATEST, resultId)],
@@ -270,9 +287,9 @@ describe("the way to the comparison from a shared link (F4-3c)", () => {
     for (const key of [PENDING, LATEST]) expect(localStorage.getItem(key) ?? "").not.toContain(guestToken);
   });
 
-  it.each([400, 404])("forgets the remembered link when it answers %i", async (code) => {
+  it.each(DEAD)("forgets the remembered link when it answers %i %s", async (code, error) => {
     localStorage.setItem(PENDING, shareToken);
-    stubApi(status(code));
+    stubApi(status(code, error));
     renderScreen();
     await screen.findByText("ไม่พบลิงก์นี้");
     await settle();
@@ -282,11 +299,20 @@ describe("the way to the comparison from a shared link (F4-3c)", () => {
   it("keeps the remembered link when another link is not found", async () => {
     const other = crypto.randomUUID();
     localStorage.setItem(PENDING, other);
-    stubApi(status(404));
+    stubApi(status(404, "SHARE_NOT_FOUND"));
     renderScreen();
     await screen.findByText("ไม่พบลิงก์นี้");
     await settle();
     expect(localStorage.getItem(PENDING)).toBe(other);
+  });
+
+  it("keeps the remembered link on a 404 with no code", async () => {
+    localStorage.setItem(PENDING, shareToken);
+    stubApi(() => Promise.resolve(json({}, 404)));
+    renderScreen();
+    await screen.findByText("เปิดลิงก์ไม่สำเร็จ");
+    await settle();
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
   });
 
   it("keeps the remembered link on a server error and on a page that opens", async () => {

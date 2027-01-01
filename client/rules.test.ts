@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compile } from "tailwindcss";
 import { afterAll, describe, expect, it } from "vitest";
 import { REVEAL_TIMING, revealStyle } from "./features/assessment/hooks/reveal-phase";
 
@@ -142,6 +143,84 @@ describe("rule: features/sharing never imports features/assessment (F4-1)", () =
 
   it("client/features/sharing has none", () => {
     expect(importingAssessment(join(CLIENT_DIR, "features/sharing"))).toEqual([]);
+  });
+});
+
+describe("rule: shared/ never imports features/ (dependencies point one way)", () => {
+  // The alias and a relative path, static or dynamic. Tests count too.
+  const IMPORTS_FEATURE = /(?:\bfrom|\bimport)\s*\(?\s*["'](?:@\/|(?:\.\.\/)+)features(?:\/|["'])/;
+
+  function importingFeatures(dir: string): string[] {
+    return walk(dir)
+      .filter((file) => /\.tsx?$/.test(file) && IMPORTS_FEATURE.test(readFileSync(file, "utf8")))
+      .map((file) => relative(dir, file).replaceAll("\\", "/"));
+  }
+
+  it("the scanner finds alias, relative and dynamic imports, not other folders", () => {
+    const dir = fixture({
+      "a.ts": 'import { x } from "@/features/assessment/api/result";',
+      "b.ts": 'export { y } from "../../features/sharing/hooks/x";',
+      "c.ts": 'const z = await import("@/features/sharing/api/share");',
+      "ok.ts": 'import { a } from "@/shared/ui/button"; const path = "features/sharing";',
+      "ok2.ts": 'import { b } from "@/features-like/x";',
+    });
+    expect(importingFeatures(dir).sort()).toEqual(["a.ts", "b.ts", "c.ts"]);
+  });
+
+  it("client/shared has none", () => {
+    expect(importingFeatures(join(CLIENT_DIR, "shared"))).toEqual([]);
+  });
+});
+
+describe("rule: every variant a class uses is declared", () => {
+  // Tailwind drops a class with an unknown variant without a word: the style is simply not there.
+  const VARIANT_CLASS = /^(?:[a-z][a-z0-9-]*:)+(?=[a-z[(!-])/;
+  const variantsIn = (source: string) =>
+    source.split(/[\s"'`]+/).flatMap((word) => word.match(VARIANT_CLASS)?.[0] ?? []);
+
+  /** The prefixes that Tailwind, with the @custom-variant lines of `css`, makes no style for. */
+  async function unknownVariants(prefixes: string[], css: string): Promise<string[]> {
+    const theme = readFileSync(join(CLIENT_DIR, "node_modules/tailwindcss/theme.css"), "utf8");
+    const declared = css.match(/^@custom-variant .*;$/gm) ?? [];
+    const input = [theme, ...declared, "@tailwind utilities;"].join("\n");
+    const unknown: string[] = [];
+    for (const prefix of prefixes) {
+      // One compiler each: a build also returns what was asked of it before.
+      const built = (await compile(input)).build([`${prefix}flex`]);
+      if (!built.includes("display: flex")) unknown.push(prefix);
+    }
+    return unknown;
+  }
+
+  it("the scanner finds a variant that is not declared, and passes one that is", async () => {
+    const used = variantsIn('const c = "tall:flex-col md:py-12 motion-safe:animate-[x_1s] p-4";');
+    expect(used).toEqual(["tall:", "md:", "motion-safe:"]);
+    expect(await unknownVariants(used, "")).toEqual(["tall:"]);
+    expect(await unknownVariants(used, "@custom-variant tall (@media (height >= 500px));")).toEqual([]);
+  });
+
+  it("the app uses none that is unknown", async () => {
+    const sources = ["app", "features", "shared"]
+      .flatMap((folder) => walk(join(CLIENT_DIR, folder)))
+      .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
+      .map((file) => readFileSync(file, "utf8"));
+    const used = [...new Set(sources.flatMap(variantsIn))].sort();
+    expect(used).toContain("tall:");
+    expect(await unknownVariants(used, readFileSync(join(CLIENT_DIR, "app/globals.css"), "utf8"))).toEqual([]);
+  });
+});
+
+describe("rule: every sharing animation has its keyframes", () => {
+  it("every share-* animation has keyframes, and no keyframes are left unused", () => {
+    const sources = walk(join(CLIENT_DIR, "features/sharing/components"))
+      .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    const css = readFileSync(join(CLIENT_DIR, "app/globals.css"), "utf8");
+    const names = (text: string, pattern: RegExp) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort();
+    const used = names(sources, /animate-\[(share-[a-z-]+?)_/g);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used).toEqual(names(css, /@keyframes (share-[a-z-]+)/g));
   });
 });
 

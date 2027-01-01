@@ -55,11 +55,19 @@ describe("pending share: one link, forgotten only by its own name", () => {
     expect(pendingShare.read(storage)).toBeNull();
   });
 
-  it("does not bring the older saved link back after forgetting one that could not be saved", () => {
+  it("keeps the saved link when the one to forget is newer and was never saved", () => {
     const storage = memory();
     pendingShare.write(storage, A);
     pendingShare.write({ setItem: throwing }, B);
     pendingShare.forget(storage, B);
-    expect(pendingShare.read(storage)).toBeNull();
+    expect([...storage.map]).toEqual([[KEY, A]]);
+    expect(pendingShare.read(storage)).toBe(A);
+  });
+
+  it.each(["x", "../x?a=1#b", "", `${A}/x`])("does not remember %j, and keeps the good link", (value) => {
+    const storage = memory();
+    pendingShare.write(storage, A);
+    pendingShare.write(storage, value);
+    expect([...storage.map]).toEqual([[KEY, A]]);
   });
 });
