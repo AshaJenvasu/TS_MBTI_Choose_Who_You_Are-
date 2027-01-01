@@ -49,6 +49,7 @@ const ok = (body: unknown) => () => Promise.resolve(json(body));
 const fail = (status: number, code?: string) => () =>
   Promise.resolve(json(code ? { error: { code, message: "x" } } : {}, status));
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+const NOT_MINE = fail(404, "RESULT_NOT_FOUND");
 
 type Answer = () => Promise<Response>;
 type Api = { compare: Answer[]; mine: Answer[]; theirs: Answer[]; share: Answer[] };
@@ -373,11 +374,10 @@ describe("a pair that cannot be shown", () => {
     ["compare RESULT_NOT_FOUND", { compare: [fail(404, "RESULT_NOT_FOUND")] }],
     ["compare INVALID_RESULT_ID", { compare: [fail(400, "INVALID_RESULT_ID")] }],
     ["compare AUTH_REQUIRED", { compare: [fail(400, "AUTH_REQUIRED")] }],
-    ["result 400", { mine: [fail(400)] }],
-    ["result 401", { mine: [fail(401)] }],
-    ["result 403", { mine: [fail(403)] }],
-    ["result 404", { mine: [fail(404)] }],
-    ["result not found beside a server error", { mine: [fail(404)], compare: [fail(500)] }],
+    ["result INVALID_RESULT_ID", { mine: [fail(400, "INVALID_RESULT_ID")] }],
+    ["result AUTH_REQUIRED", { mine: [fail(400, "AUTH_REQUIRED")] }],
+    ["result RESULT_NOT_FOUND", { mine: [NOT_MINE] }],
+    ["result not found beside a server error", { mine: [NOT_MINE], compare: [fail(500)] }],
   ])("says my result is not found on %s", async (_name, answers) => {
     stubApi(answers);
     renderScreen();
@@ -403,7 +403,7 @@ describe("a pair that cannot be shown", () => {
   });
 
   it("says the link is not found when neither is found, and offers the test", async () => {
-    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)], compare: [fail(404, "SHARE_NOT_FOUND")] });
+    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [NOT_MINE], compare: [fail(404, "SHARE_NOT_FOUND")] });
     renderScreen();
     await screen.findByText(NO_LINK);
     expect(screen.queryByText(NO_RESULT)).toBeNull();
@@ -414,7 +414,7 @@ describe("a pair that cannot be shown", () => {
   it("waits for every request before it decides", async () => {
     let answer = () => {};
     stubApi({
-      mine: [fail(404)],
+      mine: [NOT_MINE],
       theirs: [() => new Promise<Response>((resolve) => (answer = () => resolve(json({ error: { code: "SHARE_NOT_FOUND" } }, 404))))],
     });
     renderScreen();
@@ -429,6 +429,12 @@ describe("a pair that cannot be shown", () => {
     ["compare 404 with no code", { compare: [fail(404)] }],
     ["an unknown label", { compare: [ok({ ...compared, label: "BEST" })] }],
     ["result 500", { mine: [fail(500)] }],
+    ["result 400 with no code", { mine: [fail(400)] }],
+    ["result 401 with no code", { mine: [fail(401)] }],
+    ["result 403 with no code", { mine: [fail(403)] }],
+    ["result 404 with no code", { mine: [fail(404)] }],
+    ["result 404 with an unknown code", { mine: [fail(404, "NOT_FOUND")] }],
+    ["404 with no code on every address", { compare: [fail(404)], mine: [fail(404)], theirs: [fail(404)] }],
     ["a result of the wrong shape", { mine: [ok({ mbtiType: "INTJ" })] }],
     ["link 500", { theirs: [fail(500)] }],
     ["link 404 with no code", { theirs: [fail(404)] }],
@@ -505,7 +511,7 @@ describe("the remembered link on the compare page (F4-3c)", () => {
     ],
     ["my result is not found", () => resultId],
   ])("remembers the link on 'ทำแบบทดสอบ' with %s", async (_name, arrange) => {
-    stubApi({ mine: [fail(404)] });
+    stubApi({ mine: [NOT_MINE] });
     renderScreen(arrange());
     await screen.findByText(NO_RESULT);
     expect(localStorage.getItem(PENDING)).toBeNull();
@@ -526,7 +532,7 @@ describe("the remembered link on the compare page (F4-3c)", () => {
   it.each<[string, Partial<Api>]>([
     ["compare SHARE_NOT_FOUND", { compare: [fail(404, "SHARE_NOT_FOUND")] }],
     ["link 404", { theirs: [fail(404, "SHARE_NOT_FOUND")] }],
-    ["link and result both not found", { theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)] }],
+    ["link and result both not found", { theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [NOT_MINE] }],
   ])("forgets the link on %s", async (_name, answers) => {
     localStorage.setItem(PENDING, shareToken);
     stubApi(answers);
@@ -553,7 +559,7 @@ describe("the remembered link on the compare page (F4-3c)", () => {
     ["a server error", { compare: [fail(500)] }, FAILED],
     ["no network", { compare: [offline] }, FAILED],
     ["a link 404 with no code", { theirs: [fail(404)] }, FAILED],
-    ["my result not found", { mine: [fail(404)] }, NO_RESULT],
+    ["my result not found", { mine: [NOT_MINE] }, NO_RESULT],
   ])("keeps the link on %s", async (_name, answers, words) => {
     localStorage.setItem(PENDING, shareToken);
     stubApi(answers);
@@ -580,7 +586,7 @@ describe("a made-up link is not remembered (F4-3c)", () => {
 describe("a dead link stays forgotten (F4-3c)", () => {
   it("does not remember the link from the button of 'ไม่พบลิงก์นี้'", async () => {
     localStorage.setItem("mbti:pending-share:v1", shareToken);
-    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [fail(404)] });
+    stubApi({ theirs: [fail(404, "SHARE_NOT_FOUND")], mine: [NOT_MINE] });
     renderScreen();
     await screen.findByText(NO_LINK);
     await press(screen.getByRole("button", { name: "ทำแบบทดสอบ" }));

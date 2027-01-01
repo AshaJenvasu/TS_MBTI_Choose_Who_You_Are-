@@ -57,7 +57,12 @@ export function SharedResultScreen({ shareToken }: { shareToken: string }) {
         <Button onClick={() => router.push("/")}>ไปทำแบบทดสอบ</Button>
       </div>
     ) : (
-      <Notice message="เปิดลิงก์ไม่สำเร็จ" onRetry={() => refetch()} retrying={isFetching} />
+      <div className="flex flex-col gap-4">
+        <Notice message="เปิดลิงก์ไม่สำเร็จ" onRetry={() => refetch()} retrying={isFetching} />
+        <Button variant="secondary" onClick={toTest}>
+          ไปทำแบบทดสอบ
+        </Button>
+      </div>
     );
   } else {
     // Read here and not earlier: there is no card while the server renders.
@@ -83,11 +88,13 @@ export function SharedResultScreen({ shareToken }: { shareToken: string }) {
         {mine ? (
           <>
             <Button
-              onClick={() =>
+              onClick={() => {
+                // Another tab may have made a newer result since this page was drawn.
+                const latest = myLatestResult() ?? mine;
                 router.push(
-                  `/share/${encodeURIComponent(shareToken)}/compare?result=${encodeURIComponent(mine)}`,
-                )
-              }
+                  `/share/${encodeURIComponent(shareToken)}/compare?result=${encodeURIComponent(latest)}`,
+                );
+              }}
             >
               เทียบกับผลของฉัน
             </Button>

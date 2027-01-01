@@ -325,6 +325,53 @@ describe("the way to the comparison from a shared link (F4-3c)", () => {
     expect(localStorage.getItem(PENDING)).toBe(shareToken);
   });
 
+  it("compares with the result made after the page opened", async () => {
+    haveResult();
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    const newer = crypto.randomUUID();
+    localStorage.setItem(LATEST, newer);
+    localStorage.setItem(guestTokenKey(newer), crypto.randomUUID());
+    fireEvent.click(button(COMPARE)!);
+    expect(push).toHaveBeenCalledWith(`/share/${shareToken}/compare?result=${newer}`);
+  });
+
+  it.each<[string, () => void]>([
+    ["the latest result has no token", () => localStorage.setItem(LATEST, crypto.randomUUID())],
+    ["nothing is stored any more", () => localStorage.clear()],
+    [
+      "storage is blocked",
+      () =>
+        void vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+          throw new Error("blocked");
+        }),
+    ],
+  ])("compares with the result it showed when at the press %s", async (_name, change) => {
+    haveResult();
+    stubApi(found);
+    renderScreen();
+    await loaded();
+    change();
+    fireEvent.click(button(COMPARE)!);
+    expect(push).toHaveBeenCalledWith(`/share/${shareToken}/compare?result=${resultId}`);
+  });
+
+  it("offers the test under 'ลองใหม่' when the link could not be opened, and remembers it on a press", async () => {
+    stubApi(status(500));
+    renderScreen();
+    await screen.findByText("เปิดลิงก์ไม่สำเร็จ");
+    const test = screen.getByRole("button", { name: "ไปทำแบบทดสอบ" });
+    expect(test.className).toContain("border-base-content");
+    expect(screen.getByRole("button", { name: "ลองใหม่" }).compareDocumentPosition(test)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(localStorage.getItem(PENDING)).toBeNull();
+    fireEvent.click(test);
+    expect(localStorage.getItem(PENDING)).toBe(shareToken);
+    expect(push).toHaveBeenCalledWith("/");
+  });
+
   it("remembers the link and offers the comparison with storage blocked", async () => {
     vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
       throw new Error("blocked");

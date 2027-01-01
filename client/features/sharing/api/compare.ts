@@ -15,7 +15,7 @@ export class CompareError extends Error {
   }
 }
 
-/** The error codes of the compare route that asking again cannot change (ADR-006). */
+/** The error codes of the compare and result routes that asking again cannot change (ADR-006). */
 const COMPARE_CODES: Record<string, CompareError["kind"]> = {
   SHARE_NOT_FOUND: "no-link",
   INVALID_SHARE_TOKEN: "no-link",
@@ -38,6 +38,13 @@ async function ask(url: string, guestToken: string): Promise<Response> {
 
 const unexpected = () => new CompareError("unavailable", "The answer did not have the expected shape");
 
+/** The failure by its error code, never by its status: a bare 404 says nothing about link or result. */
+function refused(status: number, body: unknown): CompareError {
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  const kind = typeof code === "string" && Object.hasOwn(COMPARE_CODES, code) ? COMPARE_CODES[code] : undefined;
+  return new CompareError(kind ?? "unavailable", `Server answered ${status}`);
+}
+
 export async function fetchCompare(
   shareToken: string,
   resultId: string,
@@ -46,11 +53,7 @@ export async function fetchCompare(
   const query = new URLSearchParams({ myResultId: resultId });
   const res = await ask(`/api/share/${encodeURIComponent(shareToken)}/compare?${query}`, guestToken);
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
-    const kind = typeof code === "string" && Object.hasOwn(COMPARE_CODES, code) ? COMPARE_CODES[code] : undefined;
-    throw new CompareError(kind ?? "unavailable", `Server answered ${res.status}`);
-  }
+  if (!res.ok) throw refused(res.status, body);
   const parsed = CompareResponse.safeParse(body);
   if (!parsed.success) throw unexpected();
   return parsed.data;
@@ -58,11 +61,9 @@ export async function fetchCompare(
 
 export async function fetchMyResult(resultId: string, guestToken: string): Promise<MyResultResponse> {
   const res = await ask(`/api/results/${encodeURIComponent(resultId)}`, guestToken);
-  if (!res.ok) {
-    const kind = [400, 401, 403, 404].includes(res.status) ? "no-result" : "unavailable";
-    throw new CompareError(kind, `Server answered ${res.status}`);
-  }
-  const parsed = MyResultResponse.safeParse(await res.json().catch(() => null));
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw refused(res.status, body);
+  const parsed = MyResultResponse.safeParse(body);
   if (!parsed.success) throw unexpected();
   return parsed.data;
 }
